@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
 import os
 import tarfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -68,6 +70,8 @@ class FakeRunner:
                 "environment": environment,
             }
         )
+        if uatctl.OCR_SMOKE_CONTAINER in arguments and "run" in arguments:
+            return self.results.get(("ocr-smoke",), uatctl.CommandResult(1, "", ""))
         return self.results.get(tuple(arguments), uatctl.CommandResult(0, "", ""))
 
 
@@ -165,6 +169,10 @@ def _paths(tmp_path: Path) -> uatctl.Paths:
         previous_web_local_images=config / "previous-web-local-images.env",
         previous_web_identities=config / "previous-web-image-identities.json",
         publish_network_evidence=config / "publish-network-evidence.json",
+        ocr_smoke_evidence=config / "ocr-smoke-evidence.json",
+        shared_entry_evidence=config / "shared-entry-evidence.json",
+        basic_uat_evidence=upload / "basic-uat-evidence.json",
+        basic_uat_receipt=config / "basic-uat-receipt.json",
     )
 
 
@@ -176,6 +184,84 @@ def _write_json(path: Path, value: dict) -> None:
 def _write_candidate_json(path: Path, value: dict) -> None:
     path.write_text(json.dumps(value), encoding="utf-8")
     path.chmod(0o600)
+
+
+def _prepare_ocr_smoke(paths: uatctl.Paths, runner: FakeRunner) -> None:
+    paths.local_images_env.write_text(
+        "SMARTSCAN_UAT_WORKER_RUNTIME_IMAGE=smartscan-uat-worker:sha256-9957b27924b0\n",
+        encoding="utf-8",
+    )
+    paths.local_images_env.chmod(0o600)
+    smoke_output = {
+        "confidence_max": 0.99,
+        "confidence_min": 0.91,
+        "duration_ms": 1250,
+        "feature_hits": ["SMARTSCAN", "2026"],
+        "input_sha256": uatctl.OCR_SMOKE_INPUT_SHA256,
+        "line_count": 1,
+        "model_version": "PP-OCRv6-small-v1",
+        "normalized_result_sha256": "a" * 64,
+        "status": "passed",
+    }
+    runner.results[("ocr-smoke",)] = uatctl.CommandResult(0, json.dumps(smoke_output), "")
+
+
+def _mock_shared_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Response:
+        def __init__(self, status: int, content_range: str = "") -> None:
+            self.status = status
+            self.content_range = content_range
+
+        def getheader(self, name: str, default: str = "") -> str:
+            return self.content_range if name == "Content-Range" else default
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    def open_request(request, **_kwargs):
+        url = request.full_url
+        if url.endswith("/smartscan/app.js") and request.headers.get("Range"):
+            return Response(206, "bytes 0-0/4096")
+        return Response(200)
+
+    monkeypatch.setattr(uatctl.urllib.request, "urlopen", open_request)
+
+
+def test_ocr_smoke_synthetic_input_bytes_are_repository_pinned() -> None:
+    payload = base64.b64decode(uatctl.OCR_SMOKE_PNG_BASE64, validate=True)
+
+    assert len(payload) == 2603
+    assert hashlib.sha256(payload).hexdigest() == uatctl.OCR_SMOKE_INPUT_SHA256
+
+
+def test_existing_core_verified_state_upgrades_to_independent_ocr_gate(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    for step in (
+        "preflight",
+        "storage_verified",
+        "models_verified",
+        "config_verified",
+        "release_accepted",
+        "images_imported",
+        "images_verified",
+        "identities_verified",
+        "ownership_applied",
+        "database_started",
+        "database_verified",
+        "migrations_completed",
+        "core_started",
+        "core_verified",
+    ):
+        controller._record(step)
+
+    status = controller.status()
+
+    assert status["next_required"] == "ocr_smoke_verified"
+    assert "core_verified" in status["completed"]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="需要POSIX真实权限语义")
@@ -1449,6 +1535,7 @@ def test_core_verification_requires_two_workers_and_keeps_ai_disabled(
     paths = _paths(tmp_path)
     runner = FakeRunner()
     controller = uatctl.Controller(paths, runner, root_uid=TEST_UID, deploy_uid=TEST_UID)
+    _prepare_ocr_smoke(paths, runner)
     controller._record("core_started")
     prefix = controller._compose_command()
     runner.outputs[tuple(prefix + ["ps", "--status", "running", "--services"])] = (
@@ -1554,6 +1641,230 @@ def test_core_verification_requires_two_workers_and_keeps_ai_disabled(
 
     assert result["status"] == "passed"
     assert "core_verified" in controller.status()["completed"]
+    assert "ocr_smoke_verified" in controller.status()["completed"]
+
+
+def test_verify_core_from_existing_core_checkpoint_runs_only_fixed_real_ocr_smoke(
+    tmp_path: Path,
+) -> None:
+    paths = _paths(tmp_path)
+    runner = FakeRunner()
+    controller = uatctl.Controller(paths, runner, root_uid=TEST_UID, deploy_uid=TEST_UID)
+    _prepare_ocr_smoke(paths, runner)
+    controller._record("core_started")
+    controller._record("core_verified")
+
+    result = controller.verify_core()
+
+    assert result["step"] == "ocr_smoke_verified"
+    assert paths.ocr_smoke_evidence.is_file()
+    evidence = json.loads(paths.ocr_smoke_evidence.read_text(encoding="utf-8"))
+    assert evidence["input_sha256"] == uatctl.OCR_SMOKE_INPUT_SHA256
+    assert evidence["feature_hits"] == ["SMARTSCAN", "2026"]
+    smoke_call = next(call for call in runner.calls if uatctl.OCR_SMOKE_CONTAINER in call)
+    assert smoke_call[:3] == ["/usr/bin/docker", "run", "--rm"]
+    assert "none" in smoke_call
+    assert "--read-only" in smoke_call
+    assert ["--cap-drop", "ALL"] == smoke_call[
+        smoke_call.index("--cap-drop") : smoke_call.index("--cap-drop") + 2
+    ]
+    assert "no-new-privileges:true" in smoke_call
+    assert "--env-file" not in smoke_call
+    assert ["--env", "HOME=/tmp/smartscan-home"] == smoke_call[
+        smoke_call.index("--env") : smoke_call.index("--env") + 2
+    ]
+    assert "--pull" in smoke_call and "never" in smoke_call
+    assert all("compose" not in item for item in smoke_call)
+
+    repeated = controller.verify_core()
+
+    assert repeated["step"] == "ocr_smoke_verified"
+    assert controller.status()["completed"].count("ocr_smoke_verified") == 1
+    smoke_calls = [call for call in runner.calls if uatctl.OCR_SMOKE_CONTAINER in call]
+    assert len(smoke_calls) == 2
+
+
+def test_failed_ocr_smoke_preserves_core_verified_without_advancing_state(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    runner = FakeRunner()
+    controller = uatctl.Controller(paths, runner, root_uid=TEST_UID, deploy_uid=TEST_UID)
+    _prepare_ocr_smoke(paths, runner)
+    runner.results[("ocr-smoke",)] = uatctl.CommandResult(1, "", "model failed")
+    controller._record("core_started")
+    controller._record("core_verified")
+
+    with pytest.raises(uatctl.ControllerError, match="ocr_smoke_container_failed"):
+        controller.verify_core()
+
+    assert "core_verified" in controller.status()["completed"]
+    assert "ocr_smoke_verified" not in controller.status()["completed"]
+    assert not paths.ocr_smoke_evidence.exists()
+
+
+def test_stage_nginx_rejects_existing_core_without_ocr_smoke(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    controller._record("core_verified")
+
+    with pytest.raises(uatctl.ControllerError, match="ocr_smoke_verified"):
+        controller.stage_nginx()
+
+
+def test_homepage_http_success_records_shared_entry_but_not_basic_uat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    for step in ("core_verified", "ocr_smoke_verified", "nginx_activated"):
+        controller._record(step)
+    _write_json(paths.ocr_smoke_evidence, {"status": "passed"})
+    _write_json(paths.installed_release, {"release_id": "fixed-release"})
+    _mock_shared_entry(monkeypatch)
+
+    result = controller.verify_uat()
+
+    assert result["status"] == "waiting_confirmation"
+    assert result["next_required"] == "basic_uat_evidence"
+    status = controller.status()
+    assert "shared_entry_verified" in status["completed"]
+    assert "basic_uat_verified" not in status["completed"]
+
+
+def test_manual_basic_uat_evidence_is_release_bound_and_excludes_https_features(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    for step in ("core_verified", "ocr_smoke_verified", "nginx_activated"):
+        controller._record(step)
+    _write_json(paths.ocr_smoke_evidence, {"status": "passed"})
+    _write_json(paths.installed_release, {"release_id": "fixed-release"})
+    _mock_shared_entry(monkeypatch)
+    assert controller.verify_uat()["status"] == "waiting_confirmation"
+    evidence = {
+        "schema_version": 1,
+        "kind": "smartscan-basic-uat-manual-attestation",
+        "evidence_id": "123e4567-e89b-42d3-a456-426614174000",
+        "performed_at": datetime.now(UTC).isoformat(),
+        "reviewed_by": "szhzx",
+        "release_id": "fixed-release",
+        "active_release_sha256": uatctl._sha256(paths.installed_release),
+        "shared_entry_evidence_sha256": uatctl._sha256(paths.shared_entry_evidence),
+        "ocr_smoke_evidence_sha256": uatctl._sha256(paths.ocr_smoke_evidence),
+        "checks": {
+            "login": True,
+            "project_created": True,
+            "upload_completed": True,
+            "cpu_processing_completed": True,
+            "ocr_nonempty": True,
+            "preview": True,
+            "jpg_export": True,
+            "pdf_export": True,
+            "range_download": True,
+        },
+        "artifact_digests": {
+            "project_reference": "1" * 64,
+            "upload_source": "2" * 64,
+            "ocr_result": "3" * 64,
+            "jpg_export": "4" * 64,
+            "pdf_export": "5" * 64,
+            "range_response": "6" * 64,
+        },
+        "http_exclusions": {
+            "realtime_camera_verified": False,
+            "wecom_verified": False,
+            "formal_mobile_network_security_verified": False,
+        },
+    }
+    _write_candidate_json(paths.basic_uat_evidence, evidence)
+
+    result = controller.verify_uat()
+
+    assert result["step"] == "basic_uat_verified"
+    assert paths.basic_uat_receipt.is_file()
+    receipt = json.loads(paths.basic_uat_receipt.read_text(encoding="utf-8"))
+    assert receipt["http_scope_limited"] is True
+    assert receipt["check_count"] == 9
+    assert "basic_uat_verified" in controller.status()["completed"]
+
+
+def test_manual_basic_uat_evidence_accepts_legal_whitespace_and_field_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    for step in ("core_verified", "ocr_smoke_verified", "nginx_activated"):
+        controller._record(step)
+    _write_json(paths.ocr_smoke_evidence, {"status": "passed"})
+    _write_json(paths.installed_release, {"release_id": "fixed-release"})
+    _mock_shared_entry(monkeypatch)
+    assert controller.verify_uat()["status"] == "waiting_confirmation"
+    evidence = {
+        "http_exclusions": {
+            "formal_mobile_network_security_verified": False,
+            "wecom_verified": False,
+            "realtime_camera_verified": False,
+        },
+        "artifact_digests": {
+            "range_response": "6" * 64,
+            "pdf_export": "5" * 64,
+            "jpg_export": "4" * 64,
+            "ocr_result": "3" * 64,
+            "upload_source": "2" * 64,
+            "project_reference": "1" * 64,
+        },
+        "checks": {
+            "range_download": True,
+            "pdf_export": True,
+            "jpg_export": True,
+            "preview": True,
+            "ocr_nonempty": True,
+            "cpu_processing_completed": True,
+            "upload_completed": True,
+            "project_created": True,
+            "login": True,
+        },
+        "ocr_smoke_evidence_sha256": uatctl._sha256(paths.ocr_smoke_evidence),
+        "shared_entry_evidence_sha256": uatctl._sha256(paths.shared_entry_evidence),
+        "active_release_sha256": uatctl._sha256(paths.installed_release),
+        "release_id": "fixed-release",
+        "reviewed_by": "szhzx",
+        "performed_at": datetime.now(UTC).isoformat(),
+        "evidence_id": "123e4567-e89b-42d3-a456-426614174001",
+        "kind": "smartscan-basic-uat-manual-attestation",
+        "schema_version": 1,
+    }
+    paths.basic_uat_evidence.write_text(
+        "\n  " + json.dumps(evidence, ensure_ascii=False, indent=4) + "  \n",
+        encoding="utf-8",
+    )
+    paths.basic_uat_evidence.chmod(0o600)
+
+    assert controller.verify_uat()["step"] == "basic_uat_verified"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b'{"schema_version":1,"schema_version":1}',
+        b'{"schema_version":1} trailing',
+        b'\xff\xfe{"schema_version":1}',
+    ],
+)
+def test_manual_basic_uat_evidence_rejects_ambiguous_json(tmp_path: Path, payload: bytes) -> None:
+    paths = _paths(tmp_path)
+    paths.basic_uat_evidence.write_bytes(payload)
+    paths.basic_uat_evidence.chmod(0o600)
+
+    with pytest.raises(
+        uatctl.ControllerError,
+        match="fixed_json_(content_invalid|trailing_content)",
+    ):
+        uatctl._load_strict_json(
+            paths.basic_uat_evidence,
+            policy=uatctl.FixedFilePolicy.UPLOADED_RELEASE_DEPLOY_0600,
+            expected_deploy_uid=TEST_UID,
+        )
 
 
 def test_stop_core_preserves_database_migrations_release_and_resume_checkpoint(

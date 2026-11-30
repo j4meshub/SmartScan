@@ -125,7 +125,8 @@ location ^~ /smartscan/ {
 15. OPS-001O修复候选清单权限契约：候选清单固定`root:root 0644`，内部状态、活动发布、身份和部署证据继续`root:root 0600`，env与管理员密码继续部署用户`0600`。首次`accept-release`失败不改变状态，修复人工升级后仍须重新取得一次性接受授权。
 16. OPS-001P修复Web资源和Docker 29回环发布：主Web改为单Worker、仅internal edge且无端口；同Web镜像的非root代理连接edge与仓库外固定publish网络，并只绑定`127.0.0.1:18082`。代理没有data挂载或Secret，但publish默认网关的理论出站属于已接受UAT风险。新发布只替换Web，其他五镜像、数据库、迁移和Worker不重置。
 17. OPS-001P完成后冻结四网拓扑和普通发布接口。候选清单改为部署用户0600的固定上传入口；普通发布不再安装新控制器或执行器，只更新用户接受的清单、固定digest和离线归档。数据库迁移、共享Nginx、生产、删除和清理仍单独停门。
-15. 最后分别授权Nginx暂存与激活、测试和reload，经8077基础UAT并观察共租户。
+15. 核心健康后先用活动Worker不可变Tag完成固定无网络真实OCR冒烟并记录`ocr_smoke_verified`；缺少该状态不得暂存Nginx。
+16. 最后分别授权Nginx暂存与激活、测试和reload。8077首页/API/静态资源/Range只记录`shared_entry_verified`；共同使用人另行完成登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF及Range人工证据后，才能记录`basic_uat_verified`并观察共租户。
 
 OPS-001A/OPS-001B只解决loop存储阶段。共同使用人人工升级执行器和sudoers后，AI仍只能运行以下五条命令：
 

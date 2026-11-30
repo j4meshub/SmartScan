@@ -103,14 +103,17 @@ CI使用合成确认夹具，只证明规则可运行；夹具网段、摘要和
 5. OPS-001C受限执行器、固定配置工具和sudoers已人工安装，`prepare-directories`已成功。OPS-001E三份仓库外证据已由共同使用人核对SHA-256并独立安装为root拥有；OPS-001F已一次执行`generate-config`并由独立`verify-config`确认配置、Secret长度、固定镜像和OCR契约通过，所有Secret均未回显。
 6. 固定真实OCR模型已按来源、许可、版本和完整SHA-256清单完成受限安装，模型状态为`installed=true,status=passed`；三张固定网络、统一控制器和发布映射也已安装/接受。现场五项前置状态均已通过。首次导入PostgreSQL归档后，Docker 29 containerd以schema2 Descriptor digest作为Image ID，旧的Config digest单字段判断失败关闭；OPS-001L改用源内容链、归档摘要、可重算Descriptor和唯一本地Tag联合校验。
 7. `resume-basic-uat`校验既有门禁并启动PostgreSQL至健康后，在不可逆迁移前停止。`run-migrations`只允许固定`migrate`服务使用32 MiB `/tmp`内的`/tmp/smartscan-data`，不挂载真实业务目录；成功核对`20261022_0024`后才能再次续接API、两个CPU Worker与Web。AI Profile另行授权。
-8. 通过8077 `/smartscan/` 完成基础UAT、Compose及mount停止/重启持久化和digest回滚；实时相机及企微保持未通过。
-9. 验收结束后停止UAT。默认保留后备文件取证；卸载后必须确认autoclear释放loop。任何清理都需独立授权，禁止通配符或把UAT目录转为生产。
+8. 核心服务健康后先运行固定无网络真实OCR冒烟并取得独立`ocr_smoke_verified`；该门禁使用生产OCR适配器和固定合成输入，不写业务数据库。共享Nginx激活后，首页、API前缀、静态资源和Range自动检查只记录`shared_entry_verified`。
+9. 共同使用人使用自行保管的管理员密码，通过8077 `/smartscan/` 人工完成登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF导出和Range下载，并提交绑定当前发布及两份自动证据摘要的脱敏确认，才可记录`basic_uat_verified`。实时相机、企微和正式移动安全保持未通过。
+10. 验收结束后停止UAT。默认保留后备文件取证；卸载后必须确认autoclear释放loop。任何清理都需独立授权，禁止通配符或把UAT目录转为生产。
 
 生产仍使用独立的`smartscan-prod`、100 GiB硬上限、数据库、网络、目录和Secret，不得从本文件直接推导生产部署。
 
 ## 当前外部门禁
 
-截至2026-11-30，loop、OCR模型、配置、三张网络、六镜像、身份、所有权、PostgreSQL健康、空库迁移`20261022_0024`和修复Worker激活均已完成。API、两个CPU Worker和旧Web已启动，AI关闭；`core_started`已记录但`core_verified`未通过。原因是旧Web在128核宿主机以自动Worker达到PID/内存上限，且仅internal edge下Docker 29未形成`127.0.0.1:18082`监听。共享Nginx尚未修改。首个回环Web候选因部署前复扫出现7个可修复High而撤回，尚未下载或上传；必须完成OPS-001P1替代候选和安全停机断点后才能继续。
+截至2026-11-30，loop、OCR模型、配置、四张网络、六镜像、身份、所有权、PostgreSQL健康、空库迁移`20261022_0024`、修复Worker、安全Web、双CPU Worker、最小回环代理及18082均已完成现场验证，AI关闭，`core_started/core_verified`均已通过。共享Nginx尚未修改。既有`core_verified`不证明目标服务器真实执行过一次OCR推理；OPS-001P2必须先增加`ocr_smoke_verified`，通过后才可进入独立的Nginx stage/activate门禁。
+
+共享入口自动检查和完整基础UAT是不同状态：8077首页、API前缀、静态资源和Range只完成`shared_entry_verified`；`basic_uat_verified`必须有登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF和Range的人工脱敏证据。控制器不读取管理员密码，HTTP环境继续明确排除实时相机、企微和正式移动网络安全。详见[OPS-001P2固定OCR运行冒烟与基础UAT证据门禁](OPS001P2_OCR_SMOKE_AND_BASIC_UAT.md)。
 
 OPS-001P采用第四张专用publish网络和同Web镜像的最小非root代理。精确publish CIDR只在仓库外确认；代理无业务挂载和Secret，但非internal网络带来的理论出站路径属于当前UAT接受的有限风险。详见[OPS-001P Web资源与回环入口兼容修复](OPS001P_WEB_LOOPBACK_ENTRY.md)。
 
@@ -118,7 +121,7 @@ OPS-001P采用第四张专用publish网络和同Web镜像的最小非root代理�
 
 `migrate`继承生产运行配置，但只在该服务内覆盖`SMARTSCAN_STORAGE_ROOT=/tmp/smartscan-data`。根文件系统保持只读，唯一可写目录是现有32 MiB `/tmp` tmpfs；服务没有真实data挂载，迁移结束后临时内容随容器销毁。API与Worker的storage root和业务挂载不变。失败时`migrations_completed`不写入，控制器只保存0600脱敏错误证据，不保存原始日志或Secret。
 
-当前接受的Worker离线归档只可用于保留历史和迁移前内容链验证，不可继续启动两个CPU Worker。仓库已为新构建显式加入`libgl1`和`libglib2.0-0t64`，并把PaddleX运行时`HOME`限制到Worker现有的有界`/tmp`；供应链增加无网络、只读根运行时导入测试。主线新digest未经用户接受前不得替换现有发布映射，也不得在服务器通过挂载宿主机库或联网安装绕过。
+历史旧Worker因缺少视觉运行库而被拒绝启动；修复版Worker已固定加入`libgl1`、`libglib2.0-0t64`和`libgomp1`，把PaddleX运行时`HOME`限制到有界`/tmp`，并已获接受、离线激活及双Worker现场健康验证。后续digest仍不得自动替换活动映射，也不得通过挂载宿主机库或联网安装绕过供应链。
 
 OPS-001N候选只允许Worker变化，其他五个源digest、归档和本地不可变Tag保持不变。控制器只有在`migrations_completed`且核心未启动时才接受候选，先验证新归档、Docker运行时身份及`10001:10001`，再保存旧活动文件并原子激活；data目录只复核所有权，不重复修改。详见[OPS-001N修复版Worker与增量UAT发布](OPS001N_WORKER_INCREMENTAL_RELEASE.md)。
 

@@ -225,7 +225,7 @@ AI 网关使用独立 `ai` Profile，默认不启动；需要验证注册配置�
 
 共享宿主机按需验收使用独立的[`smartscan-uat`配置](docs/UAT_DEPLOYMENT.md)：复用8077的`/smartscan/`路径、仅发布`127.0.0.1:18082`，使用完整预分配50 GiB loop ext4、只读容器根文件系统和整栈8 vCPU/16 GiB。固定网络、变更、验证和回滚由服务器共同使用人确认；服务器不保存源码或现场构建。由于GHCR Blob链路不稳定，六个已接受源digest通过[统一受限控制器与通用离线镜像交付](docs/OPS001I_UATCTL_AND_OFFLINE_IMAGES.md)形成独立归档和本地不可变Tag，Compose禁止联网拉取；迁移完成后的Worker运行库修复采用[单Worker增量发布](docs/OPS001N_WORKER_INCREMENTAL_RELEASE.md)。OPS-001P进一步采用[同Web镜像的最小回环代理](docs/OPS001P_WEB_LOOPBACK_ENTRY.md)：主Web仍只连接internal edge，代理无业务数据和Secret，通过专用publish网络只绑定回环18082；非internal publish带来的理论出站路径是明确接受的UAT有限风险。其他五镜像保持不变且每个候选均须再次由用户接受。控制器安装资产、候选清单、内部状态、部署证据和Secret的精确所有者与模式见[UAT固定文件权限契约](docs/UAT_FILE_PERMISSION_CONTRACTS.md)。实际创建对象、sudo边界、验收和撤回顺序见[OPS-001变更方案](docs/OPS001_UAT_CHANGE_PLAN.md)，目录/配置/Secret和镜像身份的最小权限准备见[OPS-001C受限执行器说明](docs/OPS001C_UAT_DEPLOYMENT_PREPARATION.md)，三份仓库外部署输入与证据的内存采集、固定暂存和root安装边界见[OPS-001E仓库外证据说明](docs/OPS001E_UAT_BOOTSTRAP_EVIDENCE.md)，真实CPU OCR模型的固定来源、独立制品和受限安装见[OCR-002模型供应链](docs/OCR_MODEL_SUPPLY_CHAIN.md)。原[隔离 staging 部署基线](docs/STAGING_DEPLOYMENT.md)只保留历史证据。
 
-共享Nginx增量模板、`internal`/Range容器链路和后续TLS门禁见[TLS、内部文件发送与BBR基线](docs/NETWORK_AND_FILE_DELIVERY.md)。HTTP基础UAT只覆盖登录、项目、上传、处理、预览和导出；实时相机、企微及正式移动网络验收继续要求HTTPS。
+共享Nginx增量模板、`internal`/Range容器链路和后续TLS门禁见[TLS、内部文件发送与BBR基线](docs/NETWORK_AND_FILE_DELIVERY.md)。目标服务器先以固定合成输入完成独立真实OCR冒烟；共享入口HTTP检查只证明8077路径、API前缀、静态资源和Range可达，不能单独算作基础UAT。完整HTTP基础UAT还需人工确认登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF导出和Range下载；实时相机、企微及正式移动网络验收继续要求HTTPS。
 
 内部指标、Worker心跳、队列、70/85/95存储配额和磁盘写入保护见[监控、容量配额与磁盘保护](docs/MONITORING_AND_CAPACITY.md)。UAT可复用现有Prometheus/Grafana或使用有记录的人工检查；不新增Alertmanager、Node Exporter、主机敏感挂载或独立19081端口。
 
