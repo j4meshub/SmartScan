@@ -2,6 +2,8 @@
 
 > 2026-11-30更新：本页第一个固定候选`0dbcea…6db0`曾获用户接受，随后部署前复扫发现`libxml2 2.13.9-r1`的7个可修复High，接受已撤回。下列旧digest、归档和清单只作为历史证据，不得下载、上传或部署；有效替代候选由OPS-001P1重新生成。
 
+OPS-001P1已从合并提交`1d1114f6a5e0f92535cf806405d572fac30b0b91`发布替代Web源digest `sha256:b231fa0446dc74353c1ff4b91c7794b2714474c01a2e72c8456f82c744838dcc`。镜像固定官方Nginx基础digest并精确安装`libxml2 2.13.9-r5`，主线SBOM、SLSA、全Critical和可修复High/Critical门禁已通过。候选清单`uat-2026-11-30-web-security-fix.json`的LF SHA-256为`08fa4b151c8a73c8a97322f02fc87321daddb155dff3e1ce52b4c078202d3591`；离线归档及双Docker闭环完成前仍不得提交用户接受。
+
 ## 最终拓扑
 
 ```text

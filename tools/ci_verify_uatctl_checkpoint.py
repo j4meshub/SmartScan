@@ -21,7 +21,7 @@ from deploy.ops import smartscan_uatctl as uatctl
 GIB = 1024**3
 ROOT = Path(os.environ["GITHUB_WORKSPACE"])
 CANDIDATE_ARCHIVES = (
-    ROOT / ".smartscan-offline-transfer/images/smartscan-uat-2026-11-27-web-loopback"
+    ROOT / ".smartscan-offline-transfer/images/smartscan-uat-2026-11-30-web-security-fix"
 )
 BASE_ARCHIVES = ROOT / ".smartscan-offline-transfer/images/smartscan-uat-2026-11-26-worker-fix"
 CI_VARIANT = "containerd29" if os.environ.get("SMARTSCAN_DOCKER29_CONTAINERD") == "1" else "legacy"

@@ -51,7 +51,7 @@ def _release_document() -> dict:
 
 def test_withdrawn_web_candidate_is_retained_but_cannot_be_loaded() -> None:
     with pytest.raises(offline.OfflineImageError, match="release_candidate_withdrawn"):
-        offline.load_release()
+        offline.load_release(offline.WITHDRAWN_RELEASE_MANIFEST)
 
 
 def test_historical_release_manifest_fixes_six_digests_platform_and_local_tags(
