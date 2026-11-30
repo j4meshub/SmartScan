@@ -363,6 +363,10 @@ def main() -> None:
             assert path.stat().st_uid == deploy_uid, f"归档所有者不一致：{path.name}"
             path.chmod(0o600)
     candidate_release = prepare_uploaded_candidate(deploy_uid)
+    candidate_document = json.loads(candidate_release.read_text(encoding="utf-8"))
+    candidate_web_source = next(
+        item["source"] for item in candidate_document["images"] if item["service"] == "web"
+    )
     _, native = prepare_config(deploy_uid)
     paths = uatctl.Paths(
         config_root=CONFIG,
@@ -607,9 +611,7 @@ def main() -> None:
     release, _ = controller._fixed_release()
     active_images = {item["service"]: item for item in release["images"]}
     web = active_images["web"]
-    assert web["source"].endswith(
-        "@sha256:0dbcea47325a8c87362a3a180004e7d4ff384efddf6de08d710d7e14c6226db0"
-    )
+    assert web["source"] == candidate_web_source
     assert web["local_tag"] != base_web["local_tag"]
     for service in set(base_images) - {"web"}:
         assert active_images[service] == base_images[service]
