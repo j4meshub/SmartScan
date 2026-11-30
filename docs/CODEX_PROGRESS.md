@@ -9,10 +9,10 @@
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
 | 当前工作包 | `OPS-001P1` Web漏洞修复与安全停机断点 |
 | 工作包状态 | 等待人工验收；安全Web、离线归档、六镜像清单及Docker 29/传统daemon闭环均已通过，未自动接受或部署 |
-| 当前分支 | `codex/ops-001p1-web-security-candidate` |
+| 当前分支 | `codex/ops-001p1-finalize-progress`（仅记录最终合并证据） |
 | 最后验证基线 | PR #124离线运行`46343172948`成功：Web归档`29,255,680`字节、SHA-256 `5fd398…6a36`，严格漏洞扫描通过；Docker 29/containerd与传统隔离daemon均从未验证核心执行安全停机、候选恢复、真实OCR和18082闭环，最终停在`stage-nginx`，无Registry访问或共享Nginx修改 |
-| 工作包提交 | 修复合并`1d1114f6a5e0f92535cf806405d572fac30b0b91`；候选制品提交`95b3e3d`、结构化候选测试修复`42e3aa7`，最终合并提交待PR完成后记录 |
-| PR | [#123](https://github.com/j4meshub/SmartScan/pull/123)（已合并）；[#124](https://github.com/j4meshub/SmartScan/pull/124)（进行中） |
+| 工作包提交 | 修复合并`1d1114f6a5e0f92535cf806405d572fac30b0b91`；候选制品与最终证据由PR #124合并为`67f376e93b72a1deebf8a36e2395722f1e44702d` |
+| PR | [#123](https://github.com/j4meshub/SmartScan/pull/123)、[#124](https://github.com/j4meshub/SmartScan/pull/124)均已合并；候选仍须用户明确接受，不因代码合并自动成为部署基线 |
 | 下一工作包 | 用户明确接受新Web digest、归档和六镜像清单后，完成最后一次人工控制器升级，再授权安全`stop-core`及一次连续离线恢复。共享Nginx仍为后续独立门禁 |
 
 ## 当前工作包进展
