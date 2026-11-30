@@ -8,11 +8,11 @@
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
 | 当前工作包 | `OPS-001Q` 共享Nginx激活闭环 |
-| 工作包状态 | 仓库实现与CI验证中；活动Nginx、容器、数据库、网络和Secret均未修改 |
+| 工作包状态 | 仓库实现与CI验证完成，PR #128待合并；活动Nginx、容器、数据库、网络和Secret均未修改 |
 | 当前分支 | `codex/ops-001q-nginx-activation` |
 | 最后验证基线 | 现场`core_started/core_verified/ocr_smoke_verified/nginx_staged`均已通过，18082仅回环HTTP 200；8077原配置未变、活动SmartScan snippet不存在，下一状态为`nginx_activated` |
-| 工作包提交 | 待本工作包中文提交与PR |
-| PR | 待创建 |
+| 工作包提交 | `58e1115`、`aebc3d3` |
+| PR | `#128`，全部适用CI通过 |
 | 下一工作包 | PR与CI通过并合并后，只需一次人工升级控制器两文件；随后由固定状态机连续完成`nginx_activated → shared_entry_verified`，再交由用户执行基础业务UAT |
 
 ## 当前工作包进展
@@ -22,6 +22,7 @@
 - 激活只写固定server配置与固定snippet，先保存root:root 0600精确备份，再执行`nginx -t`和reload。激活命令失败会恢复备份；激活后的共享入口、API、静态资源、Range、指标拒绝、既有入口或核心健康任一失败，也会使用同一固定备份回滚、再次test/reload并撤销运行时状态，绝不restart或触碰其他location。
 - 状态机支持三类安全续接：重复执行已完成步骤只复核；失败回滚留下的正确备份可复用；配置/reload已落盘但状态写入前进程中断时，在固定摘要全部匹配后重新test/reload并续记。链接、硬链接、异常权限、摘要漂移、路径注入、18082/核心异常均失败关闭。
 - 本地验证：控制器与治理专项`72 passed, 8 skipped`，全量Python`706 passed, 45 skipped`且覆盖率`87.74%`，Ruff检查与195个Python文件格式检查通过；独立空SQLite完整升级至`20261022_0024`后迁移漂移为零，H5 Node单元测试`48 passed`，发布校验与OpenAPI兼容检查通过。本机未安装Docker CLI和Playwright可执行文件，Compose、浏览器E2E、真实root权限与Nginx状态机由PR Linux CI补齐，不把本机缺少运行时误记为通过。
+- PR #128首轮CI发现POSIX硬链接错误码断言和非可执行Python CI脚本shebang两项平台兼容问题；修复没有放宽门禁。最终主CI、Android、iOS、Web、容器、五镜像供应链、可审计PostgreSQL及UAT六镜像双运行时离线门禁全部通过；新增Linux作业以真实root所有权和权限完成`nginx_staged → nginx_activated`资产生成与状态验证。
 
 - OPS-001P2开始时，现场替代安全Web发布已完成恢复并通过`core_started/core_verified`；当时尚无目标服务器真实OCR推理证据且共享Nginx未stage/activate。该历史不删除、不改写；后续真实冒烟与`nginx_staged`通过事实由OPS-001P2/OPS-001Q单独记录。
 - OPS-001P2复用现有`verify-core`授权。在已有`core_verified`时，命令不重建或重启核心，只以活动Worker不可变Tag运行固定名称一次性容器：`network none`、只读根、零capability、无env-file/Secret、模型只读挂载和有界资源。固定合成PNG SHA-256为`d52709…38f6`，调用生产`PaddleOcrEngine`与`PP-OCRv6-small-v1`，规范化结果必须包含`SMARTSCAN`和`2026`。
