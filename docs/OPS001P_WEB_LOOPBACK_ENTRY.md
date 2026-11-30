@@ -2,6 +2,20 @@
 
 > 2026-11-30更新：本页第一个固定候选`0dbcea…6db0`曾获用户接受，随后部署前复扫发现`libxml2 2.13.9-r1`的7个可修复High，接受已撤回。下列旧digest、归档和清单只作为历史证据，不得下载、上传或部署；有效替代候选由OPS-001P1重新生成。
 
+OPS-001P1已从合并提交`1d1114f6a5e0f92535cf806405d572fac30b0b91`发布替代Web源digest `sha256:b231fa0446dc74353c1ff4b91c7794b2714474c01a2e72c8456f82c744838dcc`。镜像固定官方Nginx基础digest并精确安装`libxml2 2.13.9-r5`，主线SBOM、SLSA、全Critical和可修复High/Critical门禁已通过。候选清单`uat-2026-11-30-web-security-fix.json`的LF SHA-256为`08fa4b151c8a73c8a97322f02fc87321daddb155dff3e1ce52b4c078202d3591`。
+
+| OPS-001P1替代证据 | 固定值 |
+|---|---|
+| `linux/amd64` manifest | `sha256:e830cb7ad14885cfb532c70f25cf758bd3e3ee84cbf34655ef9cf24948769622` |
+| Config / 运行时image ID | `sha256:a74d41a7134e53a002e7bbac2a5eaf15dbad21a3aa28ad364402e9b5789f9bfe` |
+| Layer与RootFS链 | 13个压缩Layer、13个RootFS diff ID，逐项由release-map绑定 |
+| Web离线归档 | `smartscan-web-b231fa0446dc-linux-amd64.docker.tar`，`29,255,680`字节 |
+| Web归档SHA-256 | `5fd39852173415fe2e623b093fe3a0a30072cb53ea24234751ddf9a07a136a36` |
+| 六镜像候选清单SHA-256 | `08fa4b151c8a73c8a97322f02fc87321daddb155dff3e1ce52b4c078202d3591` |
+| 六归档总大小 | `993,290,240`字节；仅Web归档变化 |
+
+PR #124离线运行`46343172948`已在Docker 29/containerd与传统隔离daemon完成相同闭环：从未验证核心安全停机，保留PostgreSQL和`20261022_0024`，接受并离线导入新Web，恢复主Web和loopback-proxy，验证真实OCR、回环18082、非回环拒绝、主Web无默认路由、代理无Secret/数据挂载、AI关闭、无Registry访问，并停在`stage-nginx`。这些证据只构成候选材料；用户明确接受前仍不得下载、上传、导入或部署。
+
 ## 最终拓扑
 
 ```text
