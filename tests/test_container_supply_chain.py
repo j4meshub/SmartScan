@@ -15,6 +15,7 @@ from tools.generate_container_manifest import (
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "container-publish.yml"
+CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 PYTHON_DOCKERFILES = (
     ROOT / "services" / "api" / "Dockerfile",
     ROOT / "services" / "worker" / "Dockerfile",
@@ -70,11 +71,14 @@ def test_images_use_audited_security_update_strategy() -> None:
 
     nginx_dockerfile = (ROOT / "deploy" / "nginx" / "Dockerfile").read_text(encoding="utf-8")
     workflow = WORKFLOW.read_text(encoding="utf-8")
+    ci_workflow = CI_WORKFLOW.read_text(encoding="utf-8")
     fixed_base = (
         "nginx:1.30.8-alpine3.24@"
         "sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3"
     )
     assert workflow.count(fixed_base) == 2
+    assert ci_workflow.count(fixed_base) == 1
+    assert "NGINX_BASE_IMAGE=nginx:1.27-alpine" not in workflow + ci_workflow
     assert "apk upgrade --no-cache" not in nginx_dockerfile
     assert "LIBXML2_VERSION=2.13.9-r5" in nginx_dockerfile
     assert "libxml2=${LIBXML2_VERSION}" in nginx_dockerfile

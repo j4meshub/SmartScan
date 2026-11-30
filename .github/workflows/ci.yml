@@ -207,7 +207,7 @@ jobs:
       - name: 构建 staging Web 镜像基线
         run: >-
           docker build
-          --build-arg NGINX_BASE_IMAGE=nginx:1.27-alpine
+          --build-arg NGINX_BASE_IMAGE=nginx:1.30.8-alpine3.24@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
           -f deploy/nginx/Dockerfile
           -t smartscan-web:ci .
       - name: 生成并验证 TLS 配置测试材料
