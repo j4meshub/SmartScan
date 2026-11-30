@@ -915,3 +915,13 @@
 - 冻结：OPS-001P完成后冻结UAT四网拓扑和`smartscan-uatctl`普通发布协议。候选清单使用固定部署用户0600上传入口，用户明确接受摘要后由既有`accept-release/resume-basic-uat`完成可逆步骤；普通代码更新不再修改控制器或安装新执行器。仅控制器协议或安全缺陷允许再次人工升级；不建设可执行任意root代码的自更新器。
 - 停止语义：`stop-core`只停止API、双CPU Worker、主Web和代理，保留PostgreSQL、迁移版本、活动发布、网络、数据、模型、离线归档和回滚证据，并把断点恢复为`core_started`。等待新Web期间建议停止已达到资源上限且无法提供18082的旧核心，但必须取得单独授权，本工作包不执行。
 - 候选证据：来源提交`58c9b9976c7eb14d32de1ef3efba4e0727a95c35`的新Web固定digest为`sha256:0dbcea47325a8c87362a3a180004e7d4ff384efddf6de08d710d7e14c6226db0`；独立归档为`27,863,040`字节、SHA-256 `d8a81f1b6bdb34a461417997fe58b9b55109f4ae691f421f218768a52e32dda3`，六镜像候选清单SHA-256为`d8b364800e899c884a6eabe2a540cc7e251b31a53b9fe9acf8219dad5fa5c797`。PR #122的Docker 29/containerd和传统隔离daemon均完成全链验证；该证据不等于用户已接受或服务器已部署。
+
+## D-120：撤回首个Web候选并以安全停机断点替代直接热切换
+
+- 日期：2026-11-30
+- 状态：已决定；OPS-001P1实施中
+- 新证据：用户曾接受D-119中的Web digest、归档和六镜像清单，但部署前按需离线工作流`46333914619`使用最新漏洞数据复扫时发现Alpine `libxml2 2.13.9-r1`存在7个可修复High，修复版本为`2.13.9-r2`。全Critical仍为0，但可修复High/Critical硬门禁失败，Artifact尚未上传，旧候选没有下载、上传或部署。
+- 撤回：上述接受已正式撤回。旧digest、归档摘要和清单摘要继续保留为历史接受与撤回证据，不能被通用离线工具、Actions或控制器继续交付；该变化是供应链门禁发现的新证据，不是任务遗漏，也不得用忽略规则、改级、旧漏洞库或不成立的VEX绕过。
+- 镜像修复：Web运行镜像必须至少满足最初已知的`libxml2 2.13.9-r2`，并以构建时最新漏洞证据达到零可修复High。旧Alpine 3.21仓库只提供`2.13.9-r1`，因此先固定到Docker Official Images的`nginx:1.30.8-alpine3.24@sha256:8eb04fe3…c0d3`；该固定层包含`r3`，最新扫描又检出要求`r4/r5`的可修复High，最终安全更新固定到精确`2.13.9-r5`，版本不可取得时失败关闭。随后重新生成SBOM、SLSA、固定digest、离线归档和只替换Web的六镜像清单，并重新完成零Critical、零可修复High、Docker 29/containerd与传统daemon的真实闭环。
+- 停机语义：现场旧核心已`core_started`但未`core_verified`。`stop-core`必须在API、双CPU Worker、主Web和代理全部确认停止且PostgreSQL仍健康后，才删除`core_started/core_verified`并写入root拥有的`core_stop_checkpoint`；断点固定绑定活动发布、映射、本地镜像引用、身份摘要和`20261022_0024`。部分停止、数据库异常或证据漂移均不得写入成功状态，重复调用只验证既有断点。
+- 恢复语义：安全停机后允许登记不同release ID的单Web候选，历史已激活Worker增量记录继续作为证据保留。控制器先离线验证并暂存新Web运行引用，不提前覆盖活动发布；核心全部恢复并通过回环、资源、双Worker、真实OCR及AI关闭门禁后，才提交活动清单、映射和身份并清除停机断点。该修复是UAT拓扑与普通发布协议冻结前的最后兼容修复，不新增执行器或通用root自更新能力。

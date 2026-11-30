@@ -1,5 +1,7 @@
 # OPS-001P Web资源与回环入口兼容修复
 
+> 2026-11-30更新：本页第一个固定候选`0dbcea…6db0`曾获用户接受，随后部署前复扫发现`libxml2 2.13.9-r1`的7个可修复High，接受已撤回。下列旧digest、归档和清单只作为历史证据，不得下载、上传或部署；有效替代候选由OPS-001P1重新生成。
+
 ## 最终拓扑
 
 ```text
@@ -72,16 +74,18 @@ OPS-001P后，普通代码发布只交付用户明确接受的候选清单、固
 
 `stop-core`可安全停止代理、主Web、两个CPU Worker和API，并移除`core_started/core_verified`完成标记。它保留PostgreSQL及健康状态、`20261022_0024`迁移、活动发布和身份、三张既有网络、publish网络（若已创建）、数据、OCR模型、离线归档和回滚文件。共享Nginx已激活时命令失败关闭。
 
+OPS-001P1进一步收紧该语义：只有全部核心服务确认停止、PostgreSQL容器身份不变且`pg_isready`通过后才写入`core_stop_checkpoint`。断点包含活动发布、映射、本地镜像环境、身份文件摘要和目标迁移版本；部分停止失败不推进状态，重复调用只验证断点。安全停机后，新Web只先暂存运行引用，完整恢复健康后才提交活动证据并清除断点。
+
 因此等待修复候选期间建议停止当前已达到PID/内存上限且无法提供18082的旧核心，但执行仍需用户单独授权；OPS-001P仓库阶段不连接或修改服务器。
 
-## 首次冻结升级资产
+## 冻结前最后一次升级资产
 
-OPS-001P需要最后一次人工升级控制器、Compose和包装器，以安装固定四网拓扑和稳定候选上传接口；validators、sudoers和共享Nginx模板不变。下列摘要按仓库LF规范字节计算，最终安装仍须从合并提交Git对象导出：
+OPS-001P1需要最后一次人工升级控制器和包装器，以安装安全停机/恢复断点与稳定候选上传接口；Compose、validators、sudoers和共享Nginx模板不变。下列摘要按仓库LF规范字节计算，最终安装仍须从OPS-001P1合并提交Git对象导出：
 
 | 资产 | SHA-256 |
 |---|---|
-| `deploy/ops/smartscan-uatctl` | `6183595007fcdf9b7271977841ab2d50ff616a68f1c8560586033646a4aa39c9` |
-| `deploy/ops/smartscan_uatctl.py` | `463502d828851f7dbf967555e893537653dca2d9ad15dd13617fc4af01b95c4e` |
+| `deploy/ops/smartscan-uatctl` | `ab99c2c55d4222b64454f22adecafe84c9588f640ac325845b65e1a1fd4bc384` |
+| `deploy/ops/smartscan_uatctl.py` | `8b15746b066e1e06eee8d5d56df815cc6ea623a7cab551f7779a0c612bf92bb4` |
 | `deploy/compose/docker-compose.uat.yml` | `01b5970c309074a19e5722c8ce2ae2a1a646b69cea6777b29140121cb1d76b37` |
 | `deploy/ops/smartscan_uat_validators.py`（不变） | `27916a63ea05c9fb149255b5ee63edc1bd43b1f4e26ec347266eef6026e0467b` |
 | `deploy/sudoers/smartscan-uatctl`（不变） | `081caf34e05798cc556e495728b6b88ce3b2318a3990ca4351d347a2ffcefef3` |

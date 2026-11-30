@@ -1114,6 +1114,49 @@ def test_web_candidate_accepts_only_at_started_not_verified_checkpoint(
     assert "core_verified" not in state["completed"]
 
 
+def test_web_candidate_accepts_after_safe_stop_and_replaces_only_activated_pending_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    candidate, mapping = _incremental_fixture()
+    candidate["release_id"] = "smartscan-uat-web-security-fix"
+    candidate["changed_services"] = ["web"]
+    _write_candidate_json(paths.candidate_release, candidate)
+    candidate_root = paths.upload_root / candidate["release_id"]
+    candidate_root.mkdir(parents=True)
+    _write_json(candidate_root / "release-map.json", mapping)
+    for step in (
+        "preflight",
+        "storage_verified",
+        "models_verified",
+        "config_verified",
+        "release_accepted",
+        "migrations_completed",
+    ):
+        controller._record(step)
+    state = controller._state()
+    state["pending_release_update"] = {
+        "status": "activated",
+        "release_id": "smartscan-uat-worker-fix",
+        "changed_services": ["worker"],
+    }
+    state["core_stop_checkpoint"] = {
+        "status": "passed",
+        "resume_required": "core_started",
+    }
+    uatctl._atomic_json(paths.state_file, state)
+    monkeypatch.setattr(controller, "_candidate_release", lambda: (candidate, mapping))
+
+    result = controller.accept_release()
+
+    assert result["step"] == "incremental_release_accepted"
+    pending = controller._state()["pending_release_update"]
+    assert pending["release_id"] == candidate["release_id"]
+    assert pending["changed_services"] == ["web"]
+    assert pending["status"] == "accepted"
+
+
 def test_publish_network_contract_requires_private_slash28_and_explicit_risk(
     tmp_path: Path,
 ) -> None:
@@ -1517,8 +1560,37 @@ def test_stop_core_preserves_database_migrations_release_and_resume_checkpoint(
     tmp_path: Path,
 ) -> None:
     paths = _paths(tmp_path)
-    runner = FakeRunner()
+
+    class StopRunner(FakeRunner):
+        def __init__(self) -> None:
+            super().__init__()
+            self.stopped = False
+
+        def run(self, arguments: list[str], **kwargs) -> str:
+            if "stop" in arguments:
+                self.stopped = True
+                return super().run(arguments, **kwargs)
+            if arguments[-3:-1] == ["ps", "-q"]:
+                service = arguments[-1]
+                if service == "postgres":
+                    return "postgres-id"
+                if service in {
+                    "loopback-proxy",
+                    "nginx",
+                    "worker-cpu-2",
+                    "worker-cpu-1",
+                    "api",
+                }:
+                    return "" if self.stopped else f"{service}-id"
+            return super().run(arguments, **kwargs)
+
+    runner = StopRunner()
     controller = uatctl.Controller(paths, runner, root_uid=TEST_UID, deploy_uid=TEST_UID)
+    _write_json(paths.installed_release, {"release_id": "active"})
+    _write_json(paths.installed_map, {"release_id": "active"})
+    paths.local_images_env.write_text("SMARTSCAN_UAT_WEB_RUNTIME_IMAGE=fixed\n", encoding="utf-8")
+    paths.local_images_env.chmod(0o600)
+    _write_json(paths.image_identities, {"images": {}})
     for step in (
         "preflight",
         "storage_verified",
@@ -1545,10 +1617,23 @@ def test_stop_core_preserves_database_migrations_release_and_resume_checkpoint(
     assert "migrations_completed" in status["completed"]
     assert "core_started" not in status["completed"]
     assert status["next_required"] == "core_started"
-    assert controller._state()["core_stop_checkpoint"]["status"] == "passed"
+    checkpoint = controller._state()["core_stop_checkpoint"]
+    assert checkpoint["status"] == "passed"
+    assert checkpoint["resume_required"] == "core_started"
+    assert checkpoint["migration_revision"] == "20261022_0024"
+    assert checkpoint["postgres_container_id"] == "postgres-id"
     flattened = [item for command in runner.calls for item in command]
     for service in ("loopback-proxy", "nginx", "worker-cpu-2", "worker-cpu-1", "api"):
         assert service in flattened
+
+    repeated = controller.stop_core()
+    assert repeated["step"] == "core_already_stopped"
+    assert (
+        controller._state()["history"].count(
+            next(item for item in controller._state()["history"] if item["step"] == "core_stopped")
+        )
+        == 1
+    )
 
 
 def test_web_rollback_uses_web_evidence_after_safe_stop(
@@ -1612,3 +1697,27 @@ def test_web_rollback_uses_web_evidence_after_safe_stop(
     assert json.loads(paths.installed_map.read_text(encoding="utf-8")) == mapping
     assert paths.local_images_env.read_text(encoding="utf-8") == env
     assert controller._state()["pending_release_update"]["status"] == "rolled_back"
+
+
+def test_stop_core_partial_failure_keeps_running_state_and_writes_no_checkpoint(
+    tmp_path: Path,
+) -> None:
+    paths = _paths(tmp_path)
+
+    class PartialStopRunner(FakeRunner):
+        def run(self, arguments: list[str], **kwargs) -> str:
+            if arguments[-3:-1] == ["ps", "-q"]:
+                return f"{arguments[-1]}-id"
+            return super().run(arguments, **kwargs)
+
+    runner = PartialStopRunner()
+    controller = uatctl.Controller(paths, runner, root_uid=TEST_UID, deploy_uid=TEST_UID)
+    for step in ("migrations_completed", "core_started"):
+        controller._record(step)
+
+    with pytest.raises(uatctl.ControllerError, match="core_stop_failed"):
+        controller.stop_core()
+
+    state = controller._state()
+    assert "core_started" in state["completed"]
+    assert "core_stop_checkpoint" not in state

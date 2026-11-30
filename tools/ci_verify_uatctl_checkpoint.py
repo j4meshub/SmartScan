@@ -548,6 +548,23 @@ def main() -> None:
     base_release = json.loads(paths.installed_release.read_text(encoding="utf-8"))
     base_images = {item["service"]: item for item in base_release["images"]}
     base_web = base_images["web"]
+    stopped = controller.stop_core()
+    assert stopped == {
+        "status": "passed",
+        "step": "core_stopped",
+        "next_required": "core_started",
+        "secrets_included": False,
+    }
+    stopped_state = controller.status()
+    assert stopped_state["next_required"] == "core_started"
+    assert "core_started" not in stopped_state["completed"]
+    assert controller._state()["core_stop_checkpoint"]["migration_revision"] == "20261022_0024"
+    assert set(controller._compose("ps", "--status", "running", "--services").splitlines()) == {
+        "postgres"
+    }
+    assert controller._compose(
+        "exec", "-T", "postgres", "pg_isready", "-U", "smartscan", "-d", "smartscan"
+    )
     accepted = controller.accept_release()
     assert accepted["step"] == "incremental_release_accepted"
     assert json.loads(paths.installed_release.read_text(encoding="utf-8")) == base_release
@@ -585,6 +602,7 @@ def main() -> None:
     final = controller.status()
     assert final["next_required"] == "nginx_staged"
     assert {"core_started", "core_verified"}.issubset(final["completed"])
+    assert "core_stop_checkpoint" not in controller._state()
     assert not paths.active_nginx.exists()
     release, _ = controller._fixed_release()
     active_images = {item["service"]: item for item in release["images"]}

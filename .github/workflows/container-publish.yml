@@ -35,7 +35,7 @@ jobs:
           - service: web
             image: smartscan-web
             dockerfile: deploy/nginx/Dockerfile
-            build_args: NGINX_BASE_IMAGE=nginx:1.27-alpine
+            build_args: NGINX_BASE_IMAGE=nginx:1.30.8-alpine3.24@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
           - service: ops
             image: smartscan-ops
             dockerfile: deploy/ops/Dockerfile
@@ -94,6 +94,8 @@ jobs:
         run: |
           set -euo pipefail
           image="local/${{ matrix.image }}:${{ github.sha }}"
+          docker run --rm --entrypoint sh "$image" -c \
+            'apk list --installed libxml2 | grep -Eq "^libxml2-2\.13\.9-r5[[:space:]]"'
           test "$(docker run --rm --entrypoint awk "$image" 'NR==1 {print}' /etc/nginx/nginx.conf)" = "worker_processes 1;"
           docker run --rm --network none --add-host api:127.0.0.1 \
             --entrypoint nginx "$image" -t -c /etc/nginx/nginx.conf
@@ -189,7 +191,7 @@ jobs:
           - service: web
             image: smartscan-web
             dockerfile: deploy/nginx/Dockerfile
-            build_args: NGINX_BASE_IMAGE=nginx:1.27-alpine
+            build_args: NGINX_BASE_IMAGE=nginx:1.30.8-alpine3.24@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
           - service: ops
             image: smartscan-ops
             dockerfile: deploy/ops/Dockerfile

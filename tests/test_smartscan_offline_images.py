@@ -49,8 +49,19 @@ def _release_document() -> dict:
     return json.loads(offline.RELEASE_MANIFEST.read_text(encoding="utf-8"))
 
 
-def test_release_manifest_fixes_six_digests_platform_and_local_tags() -> None:
-    release = offline.load_release()
+def test_withdrawn_web_candidate_is_retained_but_cannot_be_loaded() -> None:
+    with pytest.raises(offline.OfflineImageError, match="release_candidate_withdrawn"):
+        offline.load_release()
+
+
+def test_historical_release_manifest_fixes_six_digests_platform_and_local_tags(
+    tmp_path: Path,
+) -> None:
+    document = _release_document()
+    document["approval_status"] = "历史契约测试副本"
+    path = tmp_path / "historical-candidate.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    release = offline.load_release(path)
 
     assert release.platform == "linux/amd64"
     assert len(release.images) == 6
@@ -70,9 +81,12 @@ def test_release_manifest_fixes_six_digests_platform_and_local_tags() -> None:
         assert item.source_digest[7:][:12] in item.archive_name
 
 
-def test_incremental_manifest_changes_only_web_and_pins_base_archives() -> None:
-    release = offline.load_release()
+def test_incremental_manifest_changes_only_web_and_pins_base_archives(tmp_path: Path) -> None:
     candidate = json.loads(offline.RELEASE_MANIFEST.read_text(encoding="utf-8"))
+    candidate["approval_status"] = "历史契约测试副本"
+    path = tmp_path / "historical-candidate.json"
+    path.write_text(json.dumps(candidate), encoding="utf-8")
+    release = offline.load_release(path)
     base = json.loads(offline.BASE_RELEASE_MANIFEST.read_text(encoding="utf-8"))
     assert release.changed_services == ("web",)
     assert release.base_release_id == base["release_id"]
@@ -102,6 +116,7 @@ def test_incremental_release_chain_validates_worker_base_against_root_release() 
 
 def test_release_rejects_tag_wrong_platform_and_path_injection(tmp_path: Path) -> None:
     document = _release_document()
+    document["approval_status"] = "历史契约测试副本"
     document["platform"] = "linux/arm64"
     path = tmp_path / "release.json"
     path.write_text(json.dumps(document), encoding="utf-8")
@@ -109,12 +124,14 @@ def test_release_rejects_tag_wrong_platform_and_path_injection(tmp_path: Path) -
         offline.load_release(path)
 
     document = _release_document()
+    document["approval_status"] = "历史契约测试副本"
     document["images"][0]["source"] = "ghcr.io/j4meshub/smartscan-postgres:latest"
     path.write_text(json.dumps(document), encoding="utf-8")
     with pytest.raises(offline.OfflineImageError, match="release_digest_required"):
         offline.load_release(path)
 
     document = _release_document()
+    document["approval_status"] = "历史契约测试副本"
     document["images"][0]["archive_name"] = "../escape.docker.tar"
     path.write_text(json.dumps(document), encoding="utf-8")
     with pytest.raises(offline.OfflineImageError, match="release_archive_name_invalid"):
@@ -247,7 +264,7 @@ def _write_archive(path: Path, spec, blobs: dict[str, bytes]) -> tuple[object, d
 
 
 def test_verify_detects_missing_layer_extra_member_and_tamper(tmp_path: Path) -> None:
-    spec = offline.load_release().images[0]
+    spec = offline.load_release(offline.BASE_RELEASE_MANIFEST).images[0]
     archive = tmp_path / spec.archive_name
     spec, record = _write_archive(archive, spec, {"config": b"{}", "layer": b"layer"})
     offline._verify_archive(archive, spec, record)
@@ -273,7 +290,7 @@ def _rewrite_archive(
 
 
 def test_archive_rejects_missing_extra_traversal_and_symbolic_members(tmp_path: Path) -> None:
-    original_spec = offline.load_release().images[0]
+    original_spec = offline.load_release(offline.BASE_RELEASE_MANIFEST).images[0]
     original = tmp_path / "original.tar"
     spec, record = _write_archive(original, original_spec, {"config": b"{}", "layer": b"layer"})
     layer_name = f"layers/{record['layers'][0]['digest'][7:]}.tar.gz"

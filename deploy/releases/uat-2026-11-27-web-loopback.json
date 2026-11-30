@@ -2,7 +2,9 @@
   "schema_version": "1.1",
   "release_id": "smartscan-uat-2026-11-27-web-loopback",
   "candidate_created_at": "2026-11-27T00:00:00+08:00",
-  "approval_status": "等待服务器共同使用人接受",
+  "approval_status": "已撤回：部署前漏洞门禁发现7个可修复High",
+  "withdrawn_at": "2026-11-30T09:30:00+08:00",
+  "withdrawal_reason": "libxml2 2.13.9-r1存在7个可修复High，修复版本为2.13.9-r2；保留历史证据但禁止继续下载、上传或部署",
   "base_release_id": "smartscan-uat-2026-11-26-worker-fix",
   "base_release_manifest_sha256": "8debb3d83867d05e6eb6d885a9153a5b5dd20a244411e3ec2fbe6f77038f6003",
   "changed_services": [

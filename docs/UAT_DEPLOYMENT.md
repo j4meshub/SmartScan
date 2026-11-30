@@ -110,7 +110,7 @@ CI使用合成确认夹具，只证明规则可运行；夹具网段、摘要和
 
 ## 当前外部门禁
 
-截至2026-11-27，loop、OCR模型、配置、三张网络、六镜像、身份、所有权、PostgreSQL健康、空库迁移`20261022_0024`和修复Worker激活均已完成。API、两个CPU Worker和旧Web已启动，AI关闭；`core_started`已记录但`core_verified`未通过。原因是旧Web在128核宿主机以自动Worker达到PID/内存上限，且仅internal edge下Docker 29未形成`127.0.0.1:18082`监听。共享Nginx尚未修改。
+截至2026-11-30，loop、OCR模型、配置、三张网络、六镜像、身份、所有权、PostgreSQL健康、空库迁移`20261022_0024`和修复Worker激活均已完成。API、两个CPU Worker和旧Web已启动，AI关闭；`core_started`已记录但`core_verified`未通过。原因是旧Web在128核宿主机以自动Worker达到PID/内存上限，且仅internal edge下Docker 29未形成`127.0.0.1:18082`监听。共享Nginx尚未修改。首个回环Web候选因部署前复扫出现7个可修复High而撤回，尚未下载或上传；必须完成OPS-001P1替代候选和安全停机断点后才能继续。
 
 OPS-001P采用第四张专用publish网络和同Web镜像的最小非root代理。精确publish CIDR只在仓库外确认；代理无业务挂载和Secret，但非internal网络带来的理论出站路径属于当前UAT接受的有限风险。详见[OPS-001P Web资源与回环入口兼容修复](OPS001P_WEB_LOOPBACK_ENTRY.md)。
 
