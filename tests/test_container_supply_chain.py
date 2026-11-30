@@ -76,8 +76,9 @@ def test_images_use_audited_security_update_strategy() -> None:
     )
     assert workflow.count(fixed_base) == 2
     assert "apk upgrade --no-cache" not in nginx_dockerfile
-    assert "LIBXML2_MIN_VERSION=2.13.9-r2" in nginx_dockerfile
-    assert 'apk version -t "${installed}" "${LIBXML2_MIN_VERSION}"' in nginx_dockerfile
+    assert "LIBXML2_VERSION=2.13.9-r5" in nginx_dockerfile
+    assert "libxml2=${LIBXML2_VERSION}" in nginx_dockerfile
+    assert '"libxml2-${LIBXML2_VERSION}"' in nginx_dockerfile
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"pillow>=13.0,<14"' in pyproject
 
