@@ -919,9 +919,18 @@
 ## D-120：撤回首个Web候选并以安全停机断点替代直接热切换
 
 - 日期：2026-11-30
-- 状态：已决定；安全Web及离线候选已通过，等待用户明确接受
+- 状态：已决定；安全Web、归档和清单已获用户明确接受，尚未部署
 - 新证据：用户曾接受D-119中的Web digest、归档和六镜像清单，但部署前按需离线工作流`46333914619`使用最新漏洞数据复扫时发现Alpine `libxml2 2.13.9-r1`存在7个可修复High，修复版本为`2.13.9-r2`。全Critical仍为0，但可修复High/Critical硬门禁失败，Artifact尚未上传，旧候选没有下载、上传或部署。
 - 撤回：上述接受已正式撤回。旧digest、归档摘要和清单摘要继续保留为历史接受与撤回证据，不能被通用离线工具、Actions或控制器继续交付；该变化是供应链门禁发现的新证据，不是任务遗漏，也不得用忽略规则、改级、旧漏洞库或不成立的VEX绕过。
 - 镜像修复：Web运行镜像必须至少满足最初已知的`libxml2 2.13.9-r2`，并以构建时最新漏洞证据达到零可修复High。旧Alpine 3.21仓库只提供`2.13.9-r1`，因此先固定到Docker Official Images的`nginx:1.30.8-alpine3.24@sha256:8eb04fe3…c0d3`；该固定层包含`r3`，最新扫描又检出要求`r4/r5`的可修复High，最终安全更新固定到精确`2.13.9-r5`，版本不可取得时失败关闭。随后重新生成SBOM、SLSA、固定digest、离线归档和只替换Web的六镜像清单，并重新完成零Critical、零可修复High、Docker 29/containerd与传统daemon的真实闭环。
 - 停机语义：现场旧核心已`core_started`但未`core_verified`。`stop-core`必须在API、双CPU Worker、主Web和代理全部确认停止且PostgreSQL仍健康后，才删除`core_started/core_verified`并写入root拥有的`core_stop_checkpoint`；断点固定绑定活动发布、映射、本地镜像引用、身份摘要和`20261022_0024`。部分停止、数据库异常或证据漂移均不得写入成功状态，重复调用只验证既有断点。
 - 恢复语义：安全停机后允许登记不同release ID的单Web候选，历史已激活Worker增量记录继续作为证据保留。控制器先离线验证并暂存新Web运行引用，不提前覆盖活动发布；核心全部恢复并通过回环、资源、双Worker、真实OCR及AI关闭门禁后，才提交活动清单、映射和身份并清除停机断点。该修复是UAT拓扑与普通发布协议冻结前的最后兼容修复，不新增执行器或通用root自更新能力。
+- 接受边界：用户于2026-11-30明确接受替代Web固定digest、`linux/amd64` manifest、大小`29,255,680`字节且SHA-256为`5fd398…6a36`的归档、SHA-256为`08fa4b…3591`的六镜像清单，以及loopback-proxy理论出站风险。接受允许制品准备与后续受控状态机，不代表已部署，也不授权本轮停机、导入、建网、发布接受、续接或Nginx变更。
+
+## D-121：普通增量制品必须绑定已接受清单并原子交付publish确认
+
+- 日期：2026-11-30
+- 状态：进行中；工具修复和CI验证中
+- 现场证据：无sudo审计证明服务器仍安装OPS-001N时代Compose，尚无publish网络或固定候选上传入口。首次下载因Actions上传通用`changed-image`名称、下载器仍按服务名查询而失败关闭；没有错误制品落盘或服务器写入。
+- 决策：下载器不得使用“最新成功运行”作为充分身份，必须先读取小型发布映射Artifact并逐字匹配已接受清单SHA-256和release ID，再下载变化服务归档。仓库外`publish-network.json`必须由固定路径、严格schema、私有IPv4 `/28`、首个可用网关、既有三网不重叠、理论出站风险确认和变更/验证/回滚记录共同约束，并与归档和映射一样使用`.part`、摘要复核和原子改名交付。
+- 配置边界：publish CIDR不写入`deploy.env`、`runtime.env`或`shared-host-allocation.json`，不轮换任何Secret，也不改变data/edge/egress。控制器在`accept-release`只验证候选及仓库外网络确认，后续`resume-basic-uat`再次比较现场Docker IPAM、路由、策略路由和接口，无冲突时才创建固定publish网络并写root证据。
