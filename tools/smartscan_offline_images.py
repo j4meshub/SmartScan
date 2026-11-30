@@ -139,6 +139,10 @@ def _resolve_base_manifest(document: dict[str, Any]) -> Path:
 def load_release(path: Path = RELEASE_MANIFEST) -> ReleaseSpec:
     raw = path.read_bytes()
     document = _safe_json(raw, "release_manifest_invalid")
+    _require(
+        not str(document.get("approval_status", "")).startswith("已撤回"),
+        "release_candidate_withdrawn",
+    )
     _require(document.get("schema_version") in {"1.0", "1.1"}, "release_schema_invalid")
     _require(document.get("platform") == ALLOWED_PLATFORM, "release_platform_invalid")
     _require(

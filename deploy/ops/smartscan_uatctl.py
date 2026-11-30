@@ -1066,21 +1066,34 @@ class Controller:
         if self._completed("release_accepted"):
             state = self._state()
             pending = state.get("pending_release_update")
-            if pending:
+            release, _mapping = self._candidate_release()
+            if isinstance(pending, dict) and pending.get("release_id") == release.get("release_id"):
                 _require(
                     isinstance(pending, dict)
                     and pending.get("status") in {"accepted", "verified", "activated"},
                     "incremental_release_state_invalid",
                 )
                 return self.status()
+            if pending:
+                _require(
+                    isinstance(pending, dict) and pending.get("status") == "activated",
+                    "incremental_release_update_already_pending",
+                )
             self._require_steps("migrations_completed")
-            release, _mapping = self._candidate_release()
             changed_services = release["changed_services"]
             if changed_services == ["worker"]:
                 _require(not self._completed("core_started"), "incremental_core_already_started")
             else:
+                checkpoint = state.get("core_stop_checkpoint")
+                stopped_checkpoint = (
+                    isinstance(checkpoint, dict)
+                    and checkpoint.get("status") == "passed"
+                    and checkpoint.get("resume_required") == "core_started"
+                    and not self._completed("core_started")
+                )
                 _require(
-                    self._completed("core_started") and not self._completed("core_verified"),
+                    (self._completed("core_started") and not self._completed("core_verified"))
+                    or stopped_checkpoint,
                     "web_update_checkpoint_invalid",
                 )
             state["pending_release_update"] = {
@@ -1772,7 +1785,7 @@ class Controller:
         }
 
     def _activate_pending_web_release(self) -> dict[str, Any]:
-        """从core_started断点只替换Web镜像，并增加受限回环代理。"""
+        """验证Web增量；运行中热切换，或在安全停机断点暂存后恢复。"""
 
         state = self._state()
         pending = state.get("pending_release_update")
@@ -1782,8 +1795,16 @@ class Controller:
             and pending.get("changed_services") == ["web"],
             "incremental_web_release_not_accepted",
         )
+        checkpoint = state.get("core_stop_checkpoint")
+        stopped_checkpoint = (
+            isinstance(checkpoint, dict)
+            and checkpoint.get("status") == "passed"
+            and checkpoint.get("resume_required") == "core_started"
+            and not self._completed("core_started")
+        )
         _require(
-            self._completed("core_started") and not self._completed("core_verified"),
+            (self._completed("core_started") and not self._completed("core_verified"))
+            or stopped_checkpoint,
             "web_update_checkpoint_invalid",
         )
         candidate, mapping = self._candidate_release()
@@ -1848,16 +1869,37 @@ class Controller:
             (self.paths.image_identities, self.paths.previous_web_identities),
         )
         self._save_one_step_rollback(backup_pairs)
-        unchanged_ids = {
-            service: self._compose("ps", "-q", service).strip()
-            for service in ("postgres", "api", "worker-cpu-1", "worker-cpu-2")
-        }
+        unchanged_ids = (
+            {
+                service: self._compose("ps", "-q", service).strip()
+                for service in ("postgres", "api", "worker-cpu-1", "worker-cpu-2")
+            }
+            if not stopped_checkpoint
+            else {"postgres": self._compose("ps", "-q", "postgres").strip()}
+        )
+        _require(unchanged_ids.get("postgres"), "postgres_runtime_missing")
         pending["status"] = "verified"
         pending["web_runtime_id"] = runtime_identity.runtime_image_id
         pending["web_uid"] = uid
         pending["web_gid"] = gid
+        pending["web_identity"] = images["SMARTSCAN_UAT_WEB_IMAGE"]
         _atomic_json(self.paths.state_file, state)
         candidate_map = self.paths.upload_root / candidate["release_id"] / "release-map.json"
+        if stopped_checkpoint:
+            # 停机恢复路径只暂存Compose运行引用；活动发布、映射和身份在核心
+            # 完整健康后才提交。失败时旧活动证据与一键回滚槽保持原样。
+            _atomic_text(self.paths.local_images_env, "\n".join(lines) + "\n")
+            state = self._state()
+            state["pending_release_update"]["status"] = "staged_from_stop"
+            state["pending_release_update"]["staged_at"] = time.strftime(
+                "%Y-%m-%dT%H:%M:%SZ", time.gmtime()
+            )
+            _atomic_json(self.paths.state_file, state)
+            return {
+                "status": "passed",
+                "step": "incremental_web_release_staged_from_stop",
+                "secrets_included": False,
+            }
         try:
             # 先只切换Compose运行引用并验证新Web/代理；活动发布映射仍保持
             # 旧值。全部运行门禁通过后才原子写入活动清单和身份。
@@ -1917,6 +1959,62 @@ class Controller:
             "step": "incremental_web_release_activated",
             "secrets_included": False,
         }
+
+    def _finalize_stopped_web_release(self) -> None:
+        """核心健康后提交停机恢复路径中已验证的Web候选。"""
+
+        state = self._state()
+        pending = state.get("pending_release_update")
+        checkpoint = state.get("core_stop_checkpoint")
+        _require(
+            isinstance(pending, dict)
+            and pending.get("status") == "staged_from_stop"
+            and pending.get("changed_services") == ["web"],
+            "stopped_web_release_not_staged",
+        )
+        _require(
+            isinstance(checkpoint, dict) and checkpoint.get("status") == "passed",
+            "core_stop_checkpoint_missing",
+        )
+        candidate, _mapping = self._candidate_release()
+        _require(
+            pending.get("release_id") == candidate.get("release_id")
+            and pending.get("manifest_sha256") == _sha256(self.paths.candidate_release),
+            "incremental_release_state_mismatch",
+        )
+        identities = _load_json(
+            self.paths.image_identities,
+            policy=FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+            expected_root_uid=self.root_uid,
+        )
+        images = identities.get("images")
+        web_identity = pending.get("web_identity")
+        _require(
+            isinstance(images, dict) and isinstance(web_identity, dict),
+            "staged_web_identity_invalid",
+        )
+        images["SMARTSCAN_UAT_WEB_IMAGE"] = web_identity
+        candidate_map = self.paths.upload_root / candidate["release_id"] / "release-map.json"
+        _atomic_text(
+            self.paths.installed_release,
+            self.paths.candidate_release.read_text(encoding="utf-8"),
+        )
+        _atomic_text(self.paths.installed_map, candidate_map.read_text(encoding="utf-8"))
+        _atomic_json(self.paths.image_identities, identities)
+        state = self._state()
+        state["pending_release_update"]["status"] = "activated"
+        state["pending_release_update"]["activated_at"] = time.strftime(
+            "%Y-%m-%dT%H:%M:%SZ", time.gmtime()
+        )
+        state["pending_release_update"].pop("web_identity", None)
+        state["history"] = [
+            *state.get("history", []),
+            {
+                "step": "incremental_web_release_activated_after_stop",
+                "recorded_at": state["pending_release_update"]["activated_at"],
+            },
+        ][-100:]
+        _atomic_json(self.paths.state_file, state)
 
     def _activate_pending_release(self) -> dict[str, Any]:
         pending = self._state().get("pending_release_update")
@@ -2020,7 +2118,20 @@ class Controller:
             item for item in candidate["images"] if item["service"] == changed_service
         )
         active_image = next(item for item in active["images"] if item["service"] == changed_service)
-        _require(active_image == expected_image, f"repaired_{changed_service}_release_not_active")
+        state = self._state()
+        pending = state.get("pending_release_update")
+        checkpoint = state.get("core_stop_checkpoint")
+        staged_from_stop = (
+            isinstance(pending, dict)
+            and pending.get("status") == "staged_from_stop"
+            and pending.get("changed_services") == [changed_service]
+            and isinstance(checkpoint, dict)
+            and checkpoint.get("status") == "passed"
+        )
+        _require(
+            active_image == expected_image or staged_from_stop,
+            f"repaired_{changed_service}_release_not_active",
+        )
         if self._completed("core_started"):
             return self.verify_core()
         self._compose(
@@ -2033,11 +2144,7 @@ class Controller:
             "nginx",
             "loopback-proxy",
         )
-        result = self._record("core_started")
-        state = self._state()
-        state.pop("core_stop_checkpoint", None)
-        _atomic_json(self.paths.state_file, state)
-        return result
+        return self._record("core_started")
 
     def _wait_core_health(self) -> None:
         """验证核心运行时，不推进状态；供增量激活和显式门禁复用。"""
@@ -2175,7 +2282,21 @@ class Controller:
     def verify_core(self) -> dict[str, Any]:
         self._require_steps("core_started")
         self._wait_core_health()
-        return self._record("core_verified")
+        state = self._state()
+        pending = state.get("pending_release_update")
+        checkpoint = state.get("core_stop_checkpoint")
+        if (
+            isinstance(pending, dict)
+            and pending.get("status") == "staged_from_stop"
+            and isinstance(checkpoint, dict)
+            and checkpoint.get("status") == "passed"
+        ):
+            self._finalize_stopped_web_release()
+        result = self._record("core_verified")
+        state = self._state()
+        state.pop("core_stop_checkpoint", None)
+        _atomic_json(self.paths.state_file, state)
+        return result
 
     def stage_nginx(self) -> dict[str, Any]:
         self._require_steps("core_verified")
@@ -2305,14 +2426,62 @@ class Controller:
 
     def stop_core(self) -> dict[str, Any]:
         _require(not self._completed("nginx_activated"), "shared_nginx_already_activated")
+        self._require_steps("migrations_completed")
+        state = self._state()
+        existing = state.get("core_stop_checkpoint")
+        services = ("loopback-proxy", "nginx", "worker-cpu-2", "worker-cpu-1", "api")
+        if (
+            isinstance(existing, dict)
+            and existing.get("status") == "passed"
+            and not self._completed("core_started")
+        ):
+            for service in services:
+                _require(not self._compose("ps", "-q", service).strip(), "core_stop_incomplete")
+            postgres_id = self._compose("ps", "-q", "postgres").strip()
+            _require(
+                postgres_id and postgres_id == existing.get("postgres_container_id"),
+                "postgres_runtime_changed_after_stop",
+            )
+            self._compose(
+                "exec", "-T", "postgres", "pg_isready", "-U", "smartscan", "-d", "smartscan"
+            )
+            return {
+                "status": "passed",
+                "step": "core_already_stopped",
+                "next_required": "core_started",
+                "secrets_included": False,
+            }
+        _require(
+            self._completed("core_started") and not self._completed("core_verified"),
+            "core_stop_checkpoint_invalid",
+        )
+        postgres_id = self._compose("ps", "-q", "postgres").strip()
+        _require(postgres_id, "postgres_runtime_missing")
+        running_before = {
+            service: self._compose("ps", "-q", service).strip() for service in services
+        }
+        for required in ("nginx", "worker-cpu-2", "worker-cpu-1", "api"):
+            _require(running_before[required], f"core_service_not_running:{required}")
         self._compose(
             "stop",
-            "loopback-proxy",
-            "nginx",
-            "worker-cpu-2",
-            "worker-cpu-1",
-            "api",
+            *services,
         )
+        for service in services:
+            _require(not self._compose("ps", "-q", service).strip(), f"core_stop_failed:{service}")
+        _require(
+            self._compose("ps", "-q", "postgres").strip() == postgres_id,
+            "postgres_runtime_changed_during_stop",
+        )
+        self._compose("exec", "-T", "postgres", "pg_isready", "-U", "smartscan", "-d", "smartscan")
+        for path in (
+            self.paths.installed_release,
+            self.paths.installed_map,
+            self.paths.local_images_env,
+            self.paths.image_identities,
+        ):
+            _require(
+                path.is_file() and not path.is_symlink(), f"core_stop_evidence_missing:{path.name}"
+            )
         state = self._state()
         completed = state.get("completed", [])
         _require(isinstance(completed, list), "state_completed_invalid")
@@ -2323,9 +2492,18 @@ class Controller:
         state["core_stop_checkpoint"] = {
             "status": "passed",
             "recorded_at": recorded_at,
+            "resume_required": "core_started",
+            "postgres_container_id": postgres_id,
+            "stopped_services": list(services),
+            "running_before": running_before,
             "database_preserved": True,
             "migrations_preserved": True,
             "active_release_preserved": True,
+            "active_release_sha256": _sha256(self.paths.installed_release),
+            "active_map_sha256": _sha256(self.paths.installed_map),
+            "local_images_sha256": _sha256(self.paths.local_images_env),
+            "image_identities_sha256": _sha256(self.paths.image_identities),
+            "migration_revision": MIGRATION_TARGET,
         }
         state["history"] = [
             *state.get("history", []),

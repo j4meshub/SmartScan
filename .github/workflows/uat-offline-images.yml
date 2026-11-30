@@ -40,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       changed_service: ${{ steps.release.outputs.changed_service }}
+      candidate_active: ${{ steps.release.outputs.candidate_active }}
     steps:
       - name: 检出代码
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -50,6 +51,9 @@ jobs:
           import json
           from tools import smartscan_offline_images as offline
           value=json.loads(offline.RELEASE_MANIFEST.read_text(encoding='utf-8'))
+          if str(value.get('approval_status', '')).startswith('已撤回'):
+              print('withdrawn')
+              raise SystemExit(0)
           changed=value.get('changed_services', [])
           if len(changed) != 1 or changed[0] not in {'worker','web'}:
               raise SystemExit('incremental_scope_invalid')
@@ -57,6 +61,11 @@ jobs:
           PY
           )"
           echo "changed_service=$value" >> "$GITHUB_OUTPUT"
+          if [ "$value" = withdrawn ]; then
+            echo "candidate_active=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "candidate_active=true" >> "$GITHUB_OUTPUT"
+          fi
 
   unit:
     name: ${{ matrix.os }}离线工具与控制器单元测试
@@ -84,7 +93,7 @@ jobs:
   archive:
     name: 六镜像独立归档与完全离线导入
     needs: scope
-    if: needs.scope.outputs.changed_service == 'web'
+    if: needs.scope.outputs.candidate_active == 'true' && needs.scope.outputs.changed_service == 'web'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
