@@ -20,6 +20,7 @@ import tarfile
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -64,6 +65,11 @@ OCR_SMOKE_CONTAINER = "smartscan-uat-ocr-smoke"
 OCR_SMOKE_INPUT_SHA256 = "d52709bfd19d3d12640c0dcffc99046a39e0c12ec98373bce4e2225dffdb38f6"
 OCR_SMOKE_MODEL_VERSION = "PP-OCRv6-small-v1"
 OCR_SMOKE_FEATURES = ("SMARTSCAN", "2026")
+NGINX_INCLUDE_LINE = "include /etc/nginx/snippets/smartscan-uat-8077.locations.conf;"
+NGINX_SERVER_CONFIG = Path("/etc/nginx/sites-available/fastapi_8077.conf")
+NGINX_ENABLED_CONFIG = Path("/etc/nginx/sites-enabled/fastapi_8077.conf")
+NGINX_BASELINE_PATH = "/"
+NGINX_CONFIG_MAX_BYTES = 1024 * 1024
 # 1200x240、黑白、高对比度的合成 PNG，仅含“SMARTSCAN OCR 2026”。
 # 字节直接固定在受审查控制器中，既不会读取用户数据，也不会写入业务数据目录。
 OCR_SMOKE_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAABLAAAADwAQAAAAA4TaAdAAAJ8klEQVR42u1dvY7cyBH+uofWMljcMtzgIPERNnR0y8yvoUdQqMDAtuzkQj/Cvol5hwsU6gkMnqFgAwf0QQF3wWE56L/qH86MDhcIcBGQhkM2u7+uqv7qpzmSInyLh4bAElgCS2AJrD/ioPHbw6RIlCiw/s9gNcC3F3H9TZQosASWwBJYAktgCSyBJbAElsASWAJLYAksgSWwBJbAElgCS2AJLIElsASWwBJYAktgCSyBJbAE1qWwntVw6TM/uYdIdSda/arMV/cM9m4gERGRgSKiCXggAg5ERLiyNwAQuXcIFdEK3BDZxuROiIhm3BOteGOvba4TIoMDEc0A/D2i6WDb3BMRrXggIlqUv/shvBt4NLAAMNbenGrZ+WfgCwCgB1I5TOz8N+BoXM/HIEEvi/44APgNHwHgF/wIAD/SUCjxC4DHTI5Yw/kzu/4IO84RwCcHxxQT+eQ7/AKGvrcfL/b+J7wAwIAXAGRcbxzWJwBPJ3QdxyXjxlnhxeaPmZ0PvsM5oI8tnjxastMjA7wASwFrdOOwY8OWiChcdup68l8wYixMFr7DR7DxvgRtb7bNYFuNwMIBaCaNzT2yVaQVBbH6r5MXXTjibK12jr7nl2ROwACQ/TLZ6U3ADDawZpM79ZLgkp4tTsCpmNa8vcl7pvi3wWrnN4UPymFtmQHZQao4Zw/AhMVnkjXIpDvWe3b3ljjdxU7QVFl+3JdWYXcO85xdTbli8g+OydLZEjZxZm14M12MOvsvC5/kVpDTxs17LmXhQC+V684854hnyzSj9+jwjG/wM1mK5ccJZfGAz/ecSlB7ySg6hyPM98Zb/YPJlMtN6IocILUxaU5s1UxRTLTnqr/DlKlidiI/EK0A7mnFG9oAvLuyAK7MOz/RpZzFnzFZ0K+V1egDRTq5skP9ECW14mqqwLpD5wW3FLI68C/KwACYcYvrjONGppIRt/bjLe58l2/9hG+vAYz4yRA2HGyscXsb5aJ9wyFxx07ebLWEiRptPcuE3j29hiUzJTN5ZfVqYs9h4F5jBZR1lg0GmAV9U5GWQVO3Ee5i4d7O7h1Xqz0KXtHA3VVA42GHIQZlJ9jDAK3tb9DVlaix1ImvPDqMVoBmz0Wh9SSvayGwcSg725u/tlwQNI86DlMLQ5WPWBYMW+GrOgADDKzY0tGmClHPZ2L5teTGU/H2nq/uverbjP9rdtIBUBF9AkuFOEnt+bFMQ27guXRR/tJYd4nKkkiLFiMz3JulYvJQGTP8qUIVbuyb0dmvXduPpeUPXvUd4BblyWNK5tcwytkuU94W2BDoXmPHVxueAQwp7HseE1wtfynNSRf+cHOnhNas+36I0AI4TAAm1eVq8r1NK3oAN9ntH/iXq3E3T+xCIN8DJ4NTGJ7uXO95zvS4K6V5afqaX9x2V87HahDjCYEZdVNjPN9fA3S+xZxLW1eJ3HUR6Shhmudibu2pCHIvmNxOhDw6rPh/B0VUhhiS070cvz+H7kTKNzbPNZ8I6suZUZCP4rf+C2Bj+vCT7gq9zkuSePdBJ5REBpMC8HQ0OawGXlxdtIne9nFUqs28diaupimUrUsX8kGpk6J8ZMmojh90WWGlswWGOvnPly61Mk4jw3Ss2cJxKbnxcfjQ1TKkNs9aCa2+GM8QTIRL3Ghg28uqv+DkT+D42eNOo+UcLFM69VgZKLJqDD43b73TmBNKatMnnnJ9LPbWegaVivzc8x6ajI01Z62M00xboUHbczp8p76avSe+Qlc/68JmbqNs/lmnpMQ+tx1ZbOd/DllJ4Jfiqof1qmDcCWjSjJw5OMoIzqyXSes22pjhHrer8YuPm+a6HWQZ2XWh7yBKc+6XoW+DkatEAv2est85YTbekEYeOXzPIZpUekvkoeFMhnIwwch1QltDFqiEuzcV89TFLAEA70syurDEfV0vAFmwN7WsGrNv/K+aI03iNrPn+M/56iWeNAltGQB3t7WE7KZGfAuAA+Uo3pch4gU/N36YeArSctpSADBUIwjM2NwF76J1MMk0IrkymPkC+eD3Kbq0+rWlgv4+FuinELACWF1ZoJ5VX1fi39WNthYLSofK7RSFG3y1t7WuZXGWjgt45Na4oHV54lqB5UngP5XIYNuhnwujjmfPOONJ2qpn1bus0+z65OXjRb566lPfUqMtzcnQwTq2XvK+srCxsEhzi/51cE8tTg5jXKu6sl0wAcBnp9qpoK3eaXSoSavZz8Us1DCR5z51AMPJirQ/jg7CzOpM2lePTUnCeq/Sv/JQw3A+mphrmoNqpsRf9TAAQilt9At14UZe1ejX7L4O+9nVWZufI962auRbBYTGueqMnfxUN/9ptzw0chdn/LNrxTevlTRXFyG/q/EtvMOOBxfu1Gx2cOJXA185wIPGEl2A9sNUaGtfiRO+YrfAD2bOFIesgHQlpldYsISCU7/VYNGJYgjQcj5aWMHBZIFqnzw/wihssUmoABuVjNQXJqDZGJn3fyCa3bXEia5xd9MuohuiLePRNpaHiVmP8TJIlTR4wTSFEkc/h8GvV8PznTXJdFa06DG57csuMkPH9zmPlvB4Wup3yJpQpjWu5t8lGmOpCNXW2JTaqpvW4hzwEnOwNaGAJm5W4RGTvz4kGjFbYs6mtK0eT3jZJzGVnA74hA4dnvGPE4nXgCf78Znyjf0Vz0o1vjhkoJQywONLxQs/59U0ldgUF+VHGqxglG3RAzB/z43wF+rthsdRM+Wmq/3+ZxWt8ekpGk0oUsKHcm4nZ0xJisv6WUcEYY1uaSIFHDWztj4xvbCWf+YTfu53nE+TU4eulB8T8IFDhyrdt+n7JpWSjk7G7spqYPbKitlLeIeMzmeuZZW26gqnujAV9PtlXr0T6O3n+j1PeHeDod7//Sp1inmlLGWqvlJ2y4p8DZ98zB1cI+MkMLgxc6LuvJAUF6JmkWHGiCoRKi+72b5tVZr2dnGsplUs8kwJoCEpPBn3R1ergG1iN6ZWsTGnY6c2Wxfa5RmHvQdehaTlLUuqVJEidHzhqGrZTRnuYdoQvaS5g/bJW2M/R+U3PhPLS1bXXTWL0Ylt9lyomlWHzm9jBVO/c7LYfwtv9HnbdamGMfY0hvl2fEVolrveOn210WiH1FZDmWRke+yaa7njVbC3rkoTCjUZ/w1cq9cs/QywDiYty6y509lYzu5M6jXeMDOdUiP8LpSN3uOvO0WWO66gQwLAv7K4uPcQLzhG+4rhmWM+32pLmkxX8ZXFJnv35JLj/qKmN3TBv6bIv71Z5C1dgSWwBJbAElgCS2AJLIElsASWwBJYAktgCSyBJbAElsASWAJLYAksgSWwBJbAElgCS2AJLIElsASWwBJYAktgCSyBJbAEFuQ/tIf8h/YCS2DVfncg0hJYAktgCazfefwP5lX/4HKbtLIAAAAASUVORK5CYII="
@@ -166,7 +172,10 @@ class Paths:
     staged_nginx: Path = Path("/etc/smartscan/uat/nginx-smartscan-8077.locations.conf")
     prepared_nginx_config: Path = Path("/etc/smartscan/uat/nginx-8077-server.updated.conf")
     nginx_backup: Path = Path("/etc/smartscan/uat/nginx-8077-server.original.conf")
+    nginx_rollback_evidence: Path = Path("/etc/smartscan/uat/nginx-rollback-evidence.json")
     active_nginx: Path = Path("/etc/nginx/snippets/smartscan-uat-8077.locations.conf")
+    nginx_server_config: Path = NGINX_SERVER_CONFIG
+    nginx_enabled_config: Path = NGINX_ENABLED_CONFIG
     compose_file: Path = Path("/usr/local/libexec/smartscan/docker-compose.uat.yml")
     nginx_template: Path = Path("/usr/local/libexec/smartscan/shared-8077-smartscan-location.conf")
     validator_module: Path = Path("/usr/local/libexec/smartscan/smartscan_uat_validators.py")
@@ -481,6 +490,110 @@ def _atomic_text(path: Path, value: str, mode: int = 0o600) -> None:
         if fd >= 0:
             os.close(fd)
         temporary.unlink(missing_ok=True)
+
+
+def _read_fixed_utf8_text(path: Path, reason: str) -> str:
+    """读取固定小型文本资产；拒绝链接、异常类型、硬链接及不明确编码。"""
+
+    _require(path.is_file() and not path.is_symlink(), f"{reason}_type_invalid")
+    info = path.stat()
+    _require(info.st_nlink == 1, f"{reason}_hardlink_invalid")
+    _require(0 < info.st_size <= NGINX_CONFIG_MAX_BYTES, f"{reason}_size_invalid")
+    try:
+        payload = path.read_bytes()
+        text = payload.decode("utf-8", errors="strict")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ControllerError(f"{reason}_encoding_invalid") from exc
+    _require("\x00" not in text, f"{reason}_nul_invalid")
+    return text
+
+
+def _mask_nginx(text: str, *, mask_strings: bool) -> str:
+    """保留字符位置并屏蔽注释；结构解析时同时屏蔽引号内容。"""
+
+    result = list(text)
+    quote = ""
+    escaped = False
+    comment = False
+    for index, character in enumerate(text):
+        if comment:
+            if character == "\n":
+                comment = False
+            else:
+                result[index] = " "
+            continue
+        if quote:
+            if mask_strings and character != "\n":
+                result[index] = " "
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == quote:
+                quote = ""
+            continue
+        if character == "#":
+            result[index] = " "
+            comment = True
+        elif character in {'"', "'"}:
+            quote = character
+            if mask_strings:
+                result[index] = " "
+    _require(not quote, "nginx_server_config_quote_invalid")
+    return "".join(result)
+
+
+def _matching_brace(structure: str, opening: int) -> int:
+    depth = 0
+    for index in range(opening, len(structure)):
+        if structure[index] == "{":
+            depth += 1
+        elif structure[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+            _require(depth >= 0, "nginx_server_config_braces_invalid")
+    raise ControllerError("nginx_server_config_braces_invalid")
+
+
+def _render_nginx_server_update(original: str) -> str:
+    """只向唯一监听8077的server块插入固定SmartScan include。"""
+
+    without_comments = _mask_nginx(original, mask_strings=False)
+    _require(
+        re.search(
+            r"(?i)(?:/smartscan(?:/|\b)|smartscan-uat-8077\.locations\.conf)",
+            without_comments,
+        )
+        is None,
+        "nginx_smartscan_route_conflict",
+    )
+    structure = _mask_nginx(original, mask_strings=True)
+    servers: list[tuple[int, int]] = []
+    for match in re.finditer(r"\bserver\s*\{", structure):
+        opening = structure.find("{", match.start(), match.end())
+        closing = _matching_brace(structure, opening)
+        block = structure[opening + 1 : closing]
+        if re.search(r"(?m)^\s*listen\s+[^;]*\b8077\b[^;]*;", block):
+            servers.append((opening, closing))
+    _require(len(servers) == 1, "nginx_8077_server_count_invalid")
+    closing = servers[0][1]
+    prefix = "" if closing == 0 or original[closing - 1] == "\n" else "\n"
+    insertion = f"{prefix}    {NGINX_INCLUDE_LINE}\n"
+    updated = f"{original[:closing]}{insertion}{original[closing:]}"
+    _require(updated.count(NGINX_INCLUDE_LINE) == 1, "nginx_include_binding_invalid")
+    _require(updated.replace(insertion, "", 1) == original, "nginx_non_smartscan_content_changed")
+    return updated
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _chown_if_supported(path: Path, uid: int, gid: int) -> None:
+    if hasattr(os, "chown"):
+        os.chown(path, uid, gid)
 
 
 def _initial_state() -> dict[str, Any]:
@@ -2539,73 +2652,320 @@ class Controller:
 
     def stage_nginx(self) -> dict[str, Any]:
         self._require_steps("core_verified", "ocr_smoke_verified")
+        _verify_fixed_file(
+            self.paths.nginx_template,
+            FixedFilePolicy.PUBLIC_ROOT_ASSET_0644,
+            expected_root_uid=self.root_uid,
+        )
         _require(
-            self.paths.nginx_template.is_file() and not self.paths.nginx_template.is_symlink(),
-            "nginx_template_invalid",
+            _sha256(self.paths.nginx_template)
+            == INSTALLED_ASSET_SHA256["shared-8077-smartscan-location.conf"],
+            "nginx_template_digest_mismatch",
         )
         if self.paths.staged_nginx.exists():
+            _verify_fixed_file(
+                self.paths.staged_nginx,
+                FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+                expected_root_uid=self.root_uid,
+            )
             _require(
                 _sha256(self.paths.staged_nginx) == _sha256(self.paths.nginx_template),
                 "staged_nginx_changed",
             )
         else:
             shutil.copyfile(self.paths.nginx_template, self.paths.staged_nginx)
+            _chown_if_supported(self.paths.staged_nginx, self.root_uid, self.root_uid)
             os.chmod(self.paths.staged_nginx, 0o600)
         return self._record("nginx_staged")
 
-    def activate_nginx(self) -> dict[str, Any]:
-        self._require_steps("nginx_staged")
+    def _fixed_nginx_target(self) -> tuple[Path, os.stat_result]:
+        target = self.paths.nginx_server_config
+        _verify_fixed_file(
+            target,
+            FixedFilePolicy.PUBLIC_ROOT_ASSET_0644,
+            expected_root_uid=self.root_uid,
+        )
+        if self.paths.nginx_enabled_config != target:
+            _require(
+                self.paths.nginx_enabled_config.is_symlink()
+                and self.paths.nginx_enabled_config.resolve(strict=True)
+                == target.resolve(strict=True),
+                "nginx_enabled_binding_invalid",
+            )
+        return target, target.stat()
+
+    @staticmethod
+    def _nginx_request(
+        path: str,
+        *,
+        range_request: bool = False,
+        follow_redirects: bool = True,
+    ) -> tuple[int, str, str]:
+        _require(path.startswith("/") and "\n" not in path, "nginx_probe_path_invalid")
+        headers = {"Range": "bytes=0-0"} if range_request else {}
+        request = urllib.request.Request(f"http://127.0.0.1:8077{path}", headers=headers)
+        try:
+            if follow_redirects:
+                response = urllib.request.urlopen(request, timeout=10)
+            else:
+                response = urllib.request.build_opener(_NoRedirectHandler()).open(
+                    request, timeout=10
+                )
+            with response:
+                getter = getattr(response, "getheader", lambda _name, _default="": _default)
+                return (
+                    int(response.status),
+                    str(getter("Content-Range", "")),
+                    str(getter("Location", "")),
+                )
+        except urllib.error.HTTPError as exc:
+            return (
+                int(exc.code),
+                str(exc.headers.get("Content-Range", "")),
+                str(exc.headers.get("Location", "")),
+            )
+        except (OSError, urllib.error.URLError) as exc:
+            raise ControllerError("nginx_probe_request_failed") from exc
+
+    def _nginx_baseline_probe(self) -> dict[str, Any]:
+        status, _, location = self._nginx_request(NGINX_BASELINE_PATH, follow_redirects=False)
+        # 共享入口的既有根路径可能有意返回404；门禁关注激活前后逐字一致，
+        # 不把SmartScan之外的既有业务语义强制改写为成功响应。
+        _require(100 <= status < 600, "nginx_baseline_probe_failed")
+        return {
+            "path": NGINX_BASELINE_PATH,
+            "status": status,
+            "location_sha256": hashlib.sha256(location.encode()).hexdigest(),
+        }
+
+    def _load_nginx_activation_plan(self) -> dict[str, Any]:
         plan = _load_json(
             self.paths.activation_plan,
             policy=FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
             expected_root_uid=self.root_uid,
         )
-        _require(plan.get("confirmed") is True, "nginx_confirmation_missing")
-        target = Path(str(plan.get("server_config", "")))
+        expected_keys = {
+            "schema_version",
+            "kind",
+            "confirmed",
+            "server_config",
+            "enabled_config",
+            "include_path",
+            "include_line",
+            "current_sha256",
+            "updated_sha256",
+            "template_sha256",
+            "target_uid",
+            "target_gid",
+            "target_mode",
+            "baseline_probe",
+        }
+        _require(set(plan) == expected_keys, "nginx_activation_plan_fields_invalid")
         _require(
-            target.is_absolute() and target != Path("/etc/nginx/nginx.conf"),
-            "nginx_target_invalid",
-        )
-        _require(Path("/etc/nginx") in target.parents, "nginx_target_outside_fixed_root")
-        _require(target.is_file() and not target.is_symlink(), "nginx_target_invalid")
-        target_info = target.stat()
-        _require(
-            target_info.st_uid == self.root_uid
-            and target_info.st_gid == self.root_uid
-            and stat.S_IMODE(target_info.st_mode) & 0o022 == 0,
-            "nginx_target_permissions_invalid",
-        )
-        _require(
-            SHA256.fullmatch(str(plan.get("current_sha256", ""))) is not None,
-            "nginx_current_digest_invalid",
-        )
-        _require(
-            SHA256.fullmatch(str(plan.get("updated_sha256", ""))) is not None,
-            "nginx_updated_digest_invalid",
-        )
-        _require(
-            self.paths.prepared_nginx_config.is_file()
-            and not self.paths.prepared_nginx_config.is_symlink(),
-            "nginx_prepared_config_invalid",
-        )
-        prepared = self.paths.prepared_nginx_config
-        prepared_info = prepared.stat()
-        _require(
-            prepared_info.st_uid == self.root_uid
-            and prepared_info.st_gid == self.root_uid
-            and stat.S_IMODE(prepared_info.st_mode) == 0o600
-            and prepared_info.st_nlink == 1,
-            "nginx_prepared_config_permissions_invalid",
+            plan.get("schema_version") == 1
+            and plan.get("kind") == "smartscan-uat-nginx-activation"
+            and plan.get("confirmed") is True,
+            "nginx_activation_plan_invalid",
         )
         _require(
-            _sha256(prepared) == plan["updated_sha256"],
+            plan.get("server_config") == str(self.paths.nginx_server_config)
+            and plan.get("enabled_config") == str(self.paths.nginx_enabled_config)
+            and plan.get("include_path") == str(self.paths.active_nginx)
+            and plan.get("include_line") == NGINX_INCLUDE_LINE,
+            "nginx_activation_plan_paths_invalid",
+        )
+        for key in ("current_sha256", "updated_sha256", "template_sha256"):
+            _require(SHA256.fullmatch(str(plan.get(key, ""))) is not None, f"nginx_{key}_invalid")
+        baseline = plan.get("baseline_probe")
+        _require(
+            isinstance(baseline, dict)
+            and set(baseline) == {"path", "status", "location_sha256"}
+            and baseline.get("path") == NGINX_BASELINE_PATH
+            and isinstance(baseline.get("status"), int)
+            and 100 <= baseline["status"] < 600
+            and SHA256.fullmatch(str(baseline.get("location_sha256", ""))) is not None,
+            "nginx_baseline_evidence_invalid",
+        )
+        return plan
+
+    def _prepare_nginx_activation_assets(self) -> dict[str, Any]:
+        target, target_info = self._fixed_nginx_target()
+        _verify_fixed_file(
+            self.paths.staged_nginx,
+            FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+            expected_root_uid=self.root_uid,
+        )
+        _require(
+            _sha256(self.paths.staged_nginx) == _sha256(self.paths.nginx_template),
+            "staged_nginx_changed",
+        )
+        plan_exists = self.paths.activation_plan.exists() or self.paths.activation_plan.is_symlink()
+        prepared_exists = (
+            self.paths.prepared_nginx_config.exists()
+            or self.paths.prepared_nginx_config.is_symlink()
+        )
+        _require(plan_exists == prepared_exists, "nginx_activation_assets_partial")
+        if not plan_exists:
+            original = _read_fixed_utf8_text(target, "nginx_server_config")
+            updated = _render_nginx_server_update(original)
+            baseline = self._nginx_baseline_probe()
+            _atomic_text(self.paths.prepared_nginx_config, updated, mode=0o600)
+            plan = {
+                "schema_version": 1,
+                "kind": "smartscan-uat-nginx-activation",
+                "confirmed": True,
+                "server_config": str(target),
+                "enabled_config": str(self.paths.nginx_enabled_config),
+                "include_path": str(self.paths.active_nginx),
+                "include_line": NGINX_INCLUDE_LINE,
+                "current_sha256": hashlib.sha256(original.encode()).hexdigest(),
+                "updated_sha256": hashlib.sha256(updated.encode()).hexdigest(),
+                "template_sha256": _sha256(self.paths.nginx_template),
+                "target_uid": target_info.st_uid,
+                "target_gid": target_info.st_gid,
+                "target_mode": stat.S_IMODE(target_info.st_mode),
+                "baseline_probe": baseline,
+            }
+            _atomic_json(self.paths.activation_plan, plan)
+        plan = self._load_nginx_activation_plan()
+        _verify_fixed_file(
+            self.paths.prepared_nginx_config,
+            FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+            expected_root_uid=self.root_uid,
+        )
+        _require(
+            _sha256(self.paths.prepared_nginx_config) == plan["updated_sha256"],
             "nginx_updated_digest_mismatch",
         )
-        include_line = "include /etc/nginx/snippets/smartscan-uat-8077.locations.conf;"
         _require(
-            prepared.read_text(encoding="utf-8").count(include_line) == 1,
-            "nginx_include_binding_invalid",
+            _sha256(self.paths.nginx_template) == plan["template_sha256"],
+            "nginx_template_digest_mismatch",
         )
+        _require(
+            plan["template_sha256"]
+            == INSTALLED_ASSET_SHA256["shared-8077-smartscan-location.conf"],
+            "nginx_template_digest_unpinned",
+        )
+        _require(
+            plan["target_uid"] == target_info.st_uid
+            and plan["target_gid"] == target_info.st_gid
+            and plan["target_mode"] == stat.S_IMODE(target_info.st_mode),
+            "nginx_target_contract_changed",
+        )
+        _require(
+            _sha256(target) in {plan["current_sha256"], plan["updated_sha256"]},
+            "nginx_target_digest_changed",
+        )
+        if _sha256(target) == plan["current_sha256"]:
+            source = target
+        else:
+            _verify_fixed_file(
+                self.paths.nginx_backup,
+                FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+                expected_root_uid=self.root_uid,
+            )
+            _require(
+                _sha256(self.paths.nginx_backup) == plan["current_sha256"],
+                "nginx_rollback_backup_digest_mismatch",
+            )
+            source = self.paths.nginx_backup
+        expected_update = _render_nginx_server_update(
+            _read_fixed_utf8_text(source, "nginx_server_config")
+        )
+        _require(
+            hashlib.sha256(expected_update.encode()).hexdigest() == plan["updated_sha256"],
+            "nginx_prepared_non_smartscan_change",
+        )
+        return plan
+
+    def _record_nginx_rollback(self, plan: dict[str, Any], reason: str) -> None:
+        state = self._state()
+        removed = {"nginx_activated", "shared_entry_verified", "basic_uat_verified"}
+        state["completed"] = [step for step in state.get("completed", []) if step not in removed]
+        evidence = state.get("evidence")
+        if isinstance(evidence, dict):
+            for step in removed:
+                evidence.pop(step, None)
+        rollback = {
+            "status": "passed",
+            "reason": reason,
+            "server_config_sha256": plan["current_sha256"],
+            "template_sha256": plan["template_sha256"],
+            "snippet_removed": True,
+            "secrets_included": False,
+        }
+        state["nginx_rollback"] = rollback
+        _atomic_json(self.paths.state_file, state)
+        _atomic_json(self.paths.nginx_rollback_evidence, rollback)
+
+    def _rollback_nginx_activation(self, plan: dict[str, Any], reason: str) -> None:
+        target, _ = self._fixed_nginx_target()
+        _verify_fixed_file(
+            self.paths.nginx_backup,
+            FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+            expected_root_uid=self.root_uid,
+        )
+        _require(
+            _sha256(self.paths.nginx_backup) == plan["current_sha256"],
+            "nginx_rollback_backup_digest_mismatch",
+        )
+        target_digest = _sha256(target)
+        _require(
+            target_digest in {plan["current_sha256"], plan["updated_sha256"]},
+            "nginx_rollback_target_digest_mismatch",
+        )
+        snippet_exists = self.paths.active_nginx.exists() or self.paths.active_nginx.is_symlink()
+        if snippet_exists:
+            _verify_fixed_file(
+                self.paths.active_nginx,
+                FixedFilePolicy.PUBLIC_ROOT_ASSET_0644,
+                expected_root_uid=self.root_uid,
+            )
+            _require(
+                _sha256(self.paths.active_nginx) == plan["template_sha256"],
+                "nginx_rollback_snippet_digest_mismatch",
+            )
+        replacement = target.with_name(f".{target.name}.smartscan-uat.rollback.tmp")
+        _require(not replacement.exists() and not replacement.is_symlink(), "nginx_temp_exists")
+        if target_digest == plan["updated_sha256"]:
+            shutil.copyfile(self.paths.nginx_backup, replacement)
+            _chown_if_supported(replacement, int(plan["target_uid"]), int(plan["target_gid"]))
+            os.chmod(replacement, int(plan["target_mode"]))
+            os.replace(replacement, target)
+        if snippet_exists:
+            self.paths.active_nginx.unlink()
+        try:
+            self.runner.run(["/usr/sbin/nginx", "-t"])
+            self.runner.run(["/usr/sbin/nginx", "-s", "reload"])
+        except (ControllerError, OSError, subprocess.SubprocessError) as exc:
+            failed = {
+                "status": "failed",
+                "reason": "nginx_rollback_command_failed",
+                "server_config_restored": _sha256(target) == plan["current_sha256"],
+                "secrets_included": False,
+            }
+            _atomic_json(self.paths.nginx_rollback_evidence, failed)
+            raise ControllerError("nginx_rollback_failed") from exc
+        _require(_sha256(target) == plan["current_sha256"], "nginx_rollback_verify_failed")
+        _require(
+            not self.paths.active_nginx.exists() and not self.paths.active_nginx.is_symlink(),
+            "nginx_rollback_snippet_remains",
+        )
+        restored_info = target.stat()
+        _require(
+            restored_info.st_uid == int(plan["target_uid"])
+            and restored_info.st_gid == int(plan["target_gid"])
+            and stat.S_IMODE(restored_info.st_mode) == int(plan["target_mode"]),
+            "nginx_rollback_owner_contract_invalid",
+        )
+        self._record_nginx_rollback(plan, reason)
+
+    def activate_nginx(self) -> dict[str, Any]:
+        self._require_steps("nginx_staged")
+        self._wait_core_health()
+        plan = self._prepare_nginx_activation_assets()
+        target, target_info = self._fixed_nginx_target()
+        prepared = self.paths.prepared_nginx_config
         if self._completed("nginx_activated"):
             _require(
                 _sha256(target) == plan["updated_sha256"]
@@ -2616,77 +2976,143 @@ class Controller:
             )
             self.runner.run(["/usr/sbin/nginx", "-t"])
             return self._record("nginx_activated")
+        if _sha256(target) == plan["updated_sha256"]:
+            _verify_fixed_file(
+                self.paths.nginx_backup,
+                FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+                expected_root_uid=self.root_uid,
+            )
+            _require(
+                _sha256(self.paths.nginx_backup) == plan["current_sha256"],
+                "nginx_backup_digest_mismatch",
+            )
+            _verify_fixed_file(
+                self.paths.active_nginx,
+                FixedFilePolicy.PUBLIC_ROOT_ASSET_0644,
+                expected_root_uid=self.root_uid,
+            )
+            _require(
+                _sha256(self.paths.active_nginx) == plan["template_sha256"],
+                "nginx_active_snippet_changed",
+            )
+            # 只续接配置已经落盘、但状态尚未持久化的固定断点。
+            self.runner.run(["/usr/sbin/nginx", "-t"])
+            self.runner.run(["/usr/sbin/nginx", "-s", "reload"])
+            return self._record("nginx_activated")
         _require(_sha256(target) == plan["current_sha256"], "nginx_current_digest_mismatch")
         _require(
             not self.paths.active_nginx.exists() and not self.paths.active_nginx.is_symlink(),
             "nginx_target_exists",
         )
-        _require(
-            not self.paths.nginx_backup.exists() and not self.paths.nginx_backup.is_symlink(),
-            "nginx_backup_exists",
-        )
+        backup_exists = self.paths.nginx_backup.exists() or self.paths.nginx_backup.is_symlink()
+        if backup_exists:
+            _verify_fixed_file(
+                self.paths.nginx_backup,
+                FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+                expected_root_uid=self.root_uid,
+            )
+            _require(
+                _sha256(self.paths.nginx_backup) == plan["current_sha256"],
+                "nginx_backup_digest_mismatch",
+            )
         _require(
             self.paths.active_nginx.parent.is_dir()
             and not self.paths.active_nginx.parent.is_symlink(),
             "nginx_snippet_directory_invalid",
         )
-        shutil.copyfile(target, self.paths.nginx_backup)
-        os.chown(self.paths.nginx_backup, self.root_uid, self.root_uid)
-        os.chmod(self.paths.nginx_backup, 0o600)
+        snippet_parent = self.paths.active_nginx.parent.stat()
+        if os.name != "nt":
+            _require(
+                snippet_parent.st_uid == self.root_uid
+                and snippet_parent.st_gid == self.root_uid
+                and stat.S_IMODE(snippet_parent.st_mode) & 0o022 == 0,
+                "nginx_snippet_directory_permissions_invalid",
+            )
+        if not backup_exists:
+            shutil.copyfile(target, self.paths.nginx_backup)
+            _chown_if_supported(self.paths.nginx_backup, self.root_uid, self.root_uid)
+            os.chmod(self.paths.nginx_backup, 0o600)
+        _verify_fixed_file(
+            self.paths.nginx_backup,
+            FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+            expected_root_uid=self.root_uid,
+        )
+        _require(
+            _sha256(self.paths.nginx_backup) == plan["current_sha256"],
+            "nginx_backup_digest_mismatch",
+        )
         replacement = target.with_name(f".{target.name}.smartscan-uat.tmp")
         _require(not replacement.exists() and not replacement.is_symlink(), "nginx_temp_exists")
         try:
             shutil.copyfile(self.paths.staged_nginx, self.paths.active_nginx)
-            os.chown(self.paths.active_nginx, self.root_uid, self.root_uid)
+            _chown_if_supported(self.paths.active_nginx, self.root_uid, self.root_uid)
             os.chmod(self.paths.active_nginx, 0o644)
             shutil.copyfile(prepared, replacement)
-            os.chown(replacement, target_info.st_uid, target_info.st_gid)
+            _chown_if_supported(replacement, target_info.st_uid, target_info.st_gid)
             os.chmod(replacement, stat.S_IMODE(target_info.st_mode))
             os.replace(replacement, target)
+            _require(_sha256(target) == plan["updated_sha256"], "nginx_install_verify_failed")
+            _require(
+                _sha256(self.paths.active_nginx) == plan["template_sha256"],
+                "nginx_snippet_install_verify_failed",
+            )
             self.runner.run(["/usr/sbin/nginx", "-t"])
             self.runner.run(["/usr/sbin/nginx", "-s", "reload"])
         except (ControllerError, OSError, subprocess.SubprocessError):
             replacement.unlink(missing_ok=True)
-            shutil.copyfile(self.paths.nginx_backup, replacement)
-            os.chown(replacement, target_info.st_uid, target_info.st_gid)
-            os.chmod(replacement, stat.S_IMODE(target_info.st_mode))
-            os.replace(replacement, target)
-            self.paths.active_nginx.unlink(missing_ok=True)
-            self.runner.run(["/usr/sbin/nginx", "-t"])
-            self.runner.run(["/usr/sbin/nginx", "-s", "reload"])
-            raise ControllerError("nginx_activation_rolled_back") from None
+            self._rollback_nginx_activation(plan, "activation_command_failed")
+            raise ControllerError("nginx_activation_failed_rolled_back") from None
         return self._record("nginx_activated")
 
-    @staticmethod
-    def _shared_entry_request(path: str, *, range_request: bool = False) -> tuple[int, str]:
-        headers = {"Range": "bytes=0-0"} if range_request else {}
-        request = urllib.request.Request(f"http://127.0.0.1:8077{path}", headers=headers)
-        try:
-            with urllib.request.urlopen(request, timeout=10) as response:
-                getter = getattr(response, "getheader", lambda _name, _default="": _default)
-                return int(response.status), str(getter("Content-Range", ""))
-        except urllib.error.HTTPError as exc:
-            return int(exc.code), str(exc.headers.get("Content-Range", ""))
-
     def _verify_shared_entry(self) -> dict[str, Any]:
-        home_status, _ = self._shared_entry_request("/smartscan/")
-        static_status, _ = self._shared_entry_request("/smartscan/app.js")
-        api_status, _ = self._shared_entry_request("/smartscan/api/health")
-        range_status, content_range = self._shared_entry_request(
+        plan = self._load_nginx_activation_plan()
+        target, _ = self._fixed_nginx_target()
+        _require(_sha256(target) == plan["updated_sha256"], "nginx_active_target_changed")
+        _verify_fixed_file(
+            self.paths.active_nginx,
+            FixedFilePolicy.PUBLIC_ROOT_ASSET_0644,
+            expected_root_uid=self.root_uid,
+        )
+        _require(
+            _sha256(self.paths.active_nginx) == plan["template_sha256"],
+            "nginx_active_snippet_changed",
+        )
+        self._wait_core_health()
+        redirect_status, _, redirect_location = self._nginx_request(
+            "/smartscan", follow_redirects=False
+        )
+        home_status, _, _ = self._nginx_request("/smartscan/")
+        static_status, _, _ = self._nginx_request("/smartscan/app.js")
+        api_status, _, _ = self._nginx_request("/smartscan/api/health")
+        metrics_status, _, _ = self._nginx_request(
+            "/smartscan/api/internal/metrics", follow_redirects=False
+        )
+        range_status, content_range, _ = self._nginx_request(
             "/smartscan/app.js", range_request=True
+        )
+        redirect_path = urllib.parse.urlsplit(redirect_location).path
+        _require(
+            redirect_status == 308 and redirect_path == "/smartscan/",
+            "shared_entry_redirect_failed",
         )
         _require(home_status == 200, "shared_entry_home_failed")
         _require(static_status == 200, "shared_entry_static_failed")
         _require(api_status == 200, "shared_entry_api_failed")
+        _require(metrics_status == 404, "shared_entry_metrics_exposed")
         _require(
             range_status == 206 and content_range.startswith("bytes 0-0/"),
             "shared_entry_range_failed",
         )
+        baseline = self._nginx_baseline_probe()
+        _require(baseline == plan["baseline_probe"], "nginx_existing_route_changed")
         evidence = {
             "api_prefix_status": api_status,
+            "baseline_status": baseline["status"],
             "home_status": home_status,
+            "internal_metrics_status": metrics_status,
             "range_status": range_status,
             "range_supported": True,
+            "redirect_status": redirect_status,
             "static_status": static_status,
             "secrets_included": False,
         }
@@ -2822,7 +3248,13 @@ class Controller:
     def verify_uat(self) -> dict[str, Any]:
         self._require_steps("nginx_activated", "ocr_smoke_verified")
         if not self._completed("shared_entry_verified"):
-            self._verify_shared_entry()
+            try:
+                self._verify_shared_entry()
+            except (ControllerError, OSError, subprocess.SubprocessError) as exc:
+                plan = self._load_nginx_activation_plan()
+                reason = str(exc) if isinstance(exc, ControllerError) else "shared_entry_error"
+                self._rollback_nginx_activation(plan, reason)
+                raise ControllerError("shared_entry_verification_failed_rolled_back") from None
         if not self.paths.basic_uat_evidence.exists():
             return {
                 "status": "waiting_confirmation",

@@ -37,7 +37,7 @@ esac
 [[ -f "$VALIDATORS" && ! -L "$VALIDATORS" && "$($STAT -c '%U:%G:%a:%h' "$VALIDATORS")" == "root:root:${PUBLIC_ROOT_ASSET_MODE}:1" ]] || { printf 'status=failed\nreason=validators_invalid\n' >&2; exit 1; }
 
 # 本摘要固定到同一审查提交中的辅助工具；任何内容漂移都拒绝运行。
-readonly HELPER_SHA256="226d4432faa8276e921cc164853753071a1f4986468c1058c410698d063c2fd9"
+readonly HELPER_SHA256="c9d0d3ad90fde90429a1aa2b749cb3b8bcf53c5efe23ec0f4ab992b7f9fd0eb0"
 readonly VALIDATORS_SHA256="27916a63ea05c9fb149255b5ee63edc1bd43b1f4e26ec347266eef6026e0467b"
 [[ "$HELPER_SHA256" != REPLACE_* ]] || { printf 'status=failed\nreason=helper_digest_not_pinned\n' >&2; exit 1; }
 [[ "$($SHA256 "$HELPER" | /usr/bin/awk '{print $1}')" == "$HELPER_SHA256" ]] || { printf 'status=failed\nreason=helper_digest_mismatch\n' >&2; exit 1; }

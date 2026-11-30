@@ -92,14 +92,14 @@ OPS-001P1进一步收紧该语义：只有全部核心服务确认停止、Postg
 
 因此等待修复候选期间建议停止当前已达到PID/内存上限且无法提供18082的旧核心，但执行仍需用户单独授权；OPS-001P仓库阶段不连接或修改服务器。
 
-## OPS-001P2 OCR门禁控制器升级资产
+## OPS-001Q Nginx激活闭环控制器升级资产
 
-OPS-001P1控制器、Compose和回环拓扑已安装并完成`core_verified`。OPS-001P2不改变Compose、镜像、发布映射、validators、sudoers或共享Nginx模板，只升级包装器与Python控制器，增加独立真实OCR冒烟及基础UAT证据语义。下列摘要按仓库LF规范字节计算，最终安装必须从合并后的main Git对象导出：
+OPS-001P2控制器已安装并完成`ocr_smoke_verified/nginx_staged`。OPS-001Q不改变Compose、镜像、发布映射、validators、sudoers或共享Nginx模板，只升级包装器与Python控制器，增加确定性激活资产和入口失败固定回滚。下列摘要按仓库LF规范字节计算，最终安装必须从合并后的main Git对象导出：
 
 | 资产 | SHA-256 |
 |---|---|
-| `deploy/ops/smartscan-uatctl` | `47862006578f84efaf631e1ff2fe1ccc4ed792afcb7ef5c7985950a27fc16538` |
-| `deploy/ops/smartscan_uatctl.py` | `226d4432faa8276e921cc164853753071a1f4986468c1058c410698d063c2fd9` |
+| `deploy/ops/smartscan-uatctl` | `af7a1269d1a9964955f095297562d7de9e10cee713675acfb7aab34b2896f680` |
+| `deploy/ops/smartscan_uatctl.py` | `c9d0d3ad90fde90429a1aa2b749cb3b8bcf53c5efe23ec0f4ab992b7f9fd0eb0` |
 | `deploy/compose/docker-compose.uat.yml` | `01b5970c309074a19e5722c8ce2ae2a1a646b69cea6777b29140121cb1d76b37` |
 | `deploy/ops/smartscan_uat_validators.py`（不变） | `27916a63ea05c9fb149255b5ee63edc1bd43b1f4e26ec347266eef6026e0467b` |
 | `deploy/sudoers/smartscan-uatctl`（不变） | `081caf34e05798cc556e495728b6b88ce3b2318a3990ca4351d347a2ffcefef3` |

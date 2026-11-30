@@ -126,7 +126,7 @@ location ^~ /smartscan/ {
 16. OPS-001P修复Web资源和Docker 29回环发布：主Web改为单Worker、仅internal edge且无端口；同Web镜像的非root代理连接edge与仓库外固定publish网络，并只绑定`127.0.0.1:18082`。代理没有data挂载或Secret，但publish默认网关的理论出站属于已接受UAT风险。新发布只替换Web，其他五镜像、数据库、迁移和Worker不重置。
 17. OPS-001P完成后冻结四网拓扑和普通发布接口。候选清单改为部署用户0600的固定上传入口；普通发布不再安装新控制器或执行器，只更新用户接受的清单、固定digest和离线归档。数据库迁移、共享Nginx、生产、删除和清理仍单独停门。
 15. 核心健康后先用活动Worker不可变Tag完成固定无网络真实OCR冒烟并记录`ocr_smoke_verified`；缺少该状态不得暂存Nginx。
-16. 最后分别授权Nginx暂存与激活、测试和reload。8077首页/API/静态资源/Range只记录`shared_entry_verified`；共同使用人另行完成登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF及Range人工证据后，才能记录`basic_uat_verified`并观察共租户。
+16. 固定OCR冒烟通过后，由统一控制器暂存Nginx snippet；OPS-001Q升级后的`activate-nginx`根据固定8077配置确定性生成激活计划和更新文件，完成test/reload，`verify-uat`验证失败时执行固定备份回滚。8077首页/API/静态资源/Range只记录`shared_entry_verified`；共同使用人另行完成登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF及Range人工证据后，才能记录`basic_uat_verified`并观察共租户。
 
 OPS-001A/OPS-001B只解决loop存储阶段。共同使用人人工升级执行器和sudoers后，AI仍只能运行以下五条命令：
 
@@ -159,7 +159,7 @@ sudo -n /usr/local/libexec/smartscan/smartscan-uat-loop-storage verify
 
 执行器验证逻辑字节精确50 GiB、`blocks × 512`不小于逻辑字节、ext4/label/reserved block、实际可用至少48 GiB、挂载参数、唯一loop映射、autoclear和systemd状态；输出不包含真实loop设备名。证据文件只保存脱敏计算结果。
 
-现有8077配置的单文件备份、增加include行与回滚必须使用仓库外记录的精确`<8077_SERVER_CONFIG>`和`<BACKUP_FILE>`，先逐行审阅再授权；方案刻意不生成可能误改共享配置的通用`sed`命令。网络创建、镜像拉取、Compose迁移和启动命令由最终接受的CIDR及digest生成，在当前制品兼容门禁解除前不得生成可直接执行的部署脚本。
+现有8077配置的单文件备份、增加include行与回滚不使用通用`sed`或人工路径参数。统一控制器只接受固定server配置和固定snippet，拒绝既有SmartScan冲突，生成并验证摘要绑定的更新文件；激活或入口验证失败只恢复控制器创建的固定备份，并在`nginx -t`通过后reload。网络创建、镜像导入、Compose迁移和启动仍只由已审核状态机执行。
 
 将来停止和解除loop挂载的命令草案如下；必须先确认SmartScan容器全部停止，且不得对其他项目执行：
 

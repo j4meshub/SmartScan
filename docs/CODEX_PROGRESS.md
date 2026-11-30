@@ -7,17 +7,24 @@
 | 项目 | 当前值 |
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
-| 当前工作包 | `OPS-001P2` 固定OCR运行冒烟与基础UAT证据门禁 |
-| 工作包状态 | 仓库实现与CI验证中；本工作包不连接服务器，未执行OCR冒烟或共享Nginx操作 |
-| 当前分支 | `codex/ops-001p2-ocr-smoke-gate` |
-| 最后验证基线 | 现场`core_started/core_verified`均已通过：PostgreSQL、API、双Worker、Web、代理、资源、四网及18082正常，AI关闭；但该历史尚未证明目标服务器真实执行过一次OCR推理 |
-| 工作包提交 | 待本工作包中文提交与PR |
-| PR | 待创建 |
-| 下一工作包 | PR合并并人工升级控制器两文件后，从现有`core_verified`断点单独执行一次`verify-core`，只新增`ocr_smoke_verified`；通过后才讨论共享Nginx stage/activate |
+| 当前工作包 | `OPS-001Q` 共享Nginx激活闭环 |
+| 工作包状态 | 仓库实现与CI验证完成，PR #128待合并；活动Nginx、容器、数据库、网络和Secret均未修改 |
+| 当前分支 | `codex/ops-001q-nginx-activation` |
+| 最后验证基线 | 现场`core_started/core_verified/ocr_smoke_verified/nginx_staged`均已通过，18082仅回环HTTP 200；8077原配置未变、活动SmartScan snippet不存在，下一状态为`nginx_activated` |
+| 工作包提交 | `58e1115`、`aebc3d3` |
+| PR | `#128`，全部适用CI通过 |
+| 下一工作包 | PR与CI通过并合并后，只需一次人工升级控制器两文件；随后由固定状态机连续完成`nginx_activated → shared_entry_verified`，再交由用户执行基础业务UAT |
 
 ## 当前工作包进展
 
-- 现场替代安全Web发布已完成恢复并通过`core_started/core_verified`。既有历史不删除、不改写：它证明服务健康、双Worker新鲜心跳、资源、网络和回环入口，但没有目标服务器真实OCR推理证据；共享Nginx仍未stage/activate。
+- 目标服务器已完成固定合成PNG的真实OCR冒烟，模型为`PP-OCRv6-small-v1`，状态推进到`ocr_smoke_verified`；随后`stage-nginx`成功，固定snippet暂存件已通过权限和摘要检查。活动8077配置仍未修改。
+- 既有控制器依赖人工预装`nginx-activation.json`和`nginx-8077-server.updated.conf`，现场缺少两文件，因此OPS-001Q改为由控制器读取且只读取固定`/etc/nginx/sites-available/fastapi_8077.conf`，拒绝已有SmartScan路径或多个8077 server块，并确定性插入唯一固定include。原始、更新后、模板、目标权限和既有入口基线摘要写入root:root 0600激活计划，正文不出现在脱敏输出。
+- 激活只写固定server配置与固定snippet，先保存root:root 0600精确备份，再执行`nginx -t`和reload。激活命令失败会恢复备份；激活后的共享入口、API、静态资源、Range、指标拒绝、既有入口或核心健康任一失败，也会使用同一固定备份回滚、再次test/reload并撤销运行时状态，绝不restart或触碰其他location。
+- 状态机支持三类安全续接：重复执行已完成步骤只复核；失败回滚留下的正确备份可复用；配置/reload已落盘但状态写入前进程中断时，在固定摘要全部匹配后重新test/reload并续记。链接、硬链接、异常权限、摘要漂移、路径注入、18082/核心异常均失败关闭。
+- 本地验证：控制器与治理专项`72 passed, 8 skipped`，全量Python`706 passed, 45 skipped`且覆盖率`87.74%`，Ruff检查与195个Python文件格式检查通过；独立空SQLite完整升级至`20261022_0024`后迁移漂移为零，H5 Node单元测试`48 passed`，发布校验与OpenAPI兼容检查通过。本机未安装Docker CLI和Playwright可执行文件，Compose、浏览器E2E、真实root权限与Nginx状态机由PR Linux CI补齐，不把本机缺少运行时误记为通过。
+- PR #128首轮CI发现POSIX硬链接错误码断言和非可执行Python CI脚本shebang两项平台兼容问题；修复没有放宽门禁。最终主CI、Android、iOS、Web、容器、五镜像供应链、可审计PostgreSQL及UAT六镜像双运行时离线门禁全部通过；新增Linux作业以真实root所有权和权限完成`nginx_staged → nginx_activated`资产生成与状态验证。
+
+- OPS-001P2开始时，现场替代安全Web发布已完成恢复并通过`core_started/core_verified`；当时尚无目标服务器真实OCR推理证据且共享Nginx未stage/activate。该历史不删除、不改写；后续真实冒烟与`nginx_staged`通过事实由OPS-001P2/OPS-001Q单独记录。
 - OPS-001P2复用现有`verify-core`授权。在已有`core_verified`时，命令不重建或重启核心，只以活动Worker不可变Tag运行固定名称一次性容器：`network none`、只读根、零capability、无env-file/Secret、模型只读挂载和有界资源。固定合成PNG SHA-256为`d52709…38f6`，调用生产`PaddleOcrEngine`与`PP-OCRv6-small-v1`，规范化结果必须包含`SMARTSCAN`和`2026`。
 - 新状态顺序为`core_verified → ocr_smoke_verified → nginx_staged`；OCR失败不推进状态，也不抹除既有`core_verified`。`stop-core`会使运行时相关的OCR门禁一并失效，恢复后必须重新冒烟。
 - `verify-uat`语义已纠正：8077首页、API前缀、静态资源和Range检查只记录`shared_entry_verified`。`basic_uat_verified`还必须取得部署用户0600人工证据，绑定当前发布、共享入口证据与OCR冒烟证据摘要，并逐项确认登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF和Range。控制器不读取管理员密码，HTTP明确不覆盖实时相机、企微和正式移动安全。

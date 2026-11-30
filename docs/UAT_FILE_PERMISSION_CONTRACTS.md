@@ -30,7 +30,7 @@
 | `image-identities.json`、`previous-image-identities.json` | `root:root 0600` | 镜像运行身份和内容链证据；`INTERNAL_STATE_ROOT_0600` |
 | `uatctl-state.json`、`migration-failure.json` | `root:root 0600` | 控制器状态和脱敏迁移失败证据；不得手工编辑 |
 | `local-images.env`、`previous-local-images.env` | `root:root 0600` | 本地不可变 Tag 映射，不含 Registry 凭据 |
-| `nginx-activation.json`、暂存/准备/备份的 Nginx 文件 | `root:root 0600` | 内部路径、摘要、确认和精确回滚证据；正式启用的 snippet 才为 `0644` |
+| `nginx-activation.json`、暂存/准备/备份的 Nginx 文件、`nginx-rollback-evidence.json` | `root:root 0600` | 内部路径、摘要、既有入口基线和精确回滚证据；正式启用且摘要匹配的固定 snippet 才为 `root:root 0644` |
 | `deploy.env`、`runtime.env` | `szhzx:szhzx 0600` | Compose 与容器运行参数，包含 Secret |
 | `bootstrap-admin-password` | `szhzx:szhzx 0600` | 一次性管理员密码；AI 不读取、不输出 |
 | 上传根中的基础/候选 `release-manifest.json`、`release-map.json`与归档 | `szhzx:szhzx 0600` | 部署用户上传证据；`UPLOADED_RELEASE_DEPLOY_0600` |

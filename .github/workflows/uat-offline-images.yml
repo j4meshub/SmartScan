@@ -18,6 +18,7 @@ on:
       - "tests/test_uat_config.py"
       - "tools/ci_verify_uatctl_checkpoint.py"
       - "tools/ci_verify_uatctl_permissions.sh"
+      - "tools/ci_verify_uat_nginx_activation.py"
       - "tools/ci_verify_uat_offline_docker.sh"
       - "tools/ocr_offline_layer.py"
       - "tools/smartscan_offline_images.py"
@@ -89,6 +90,9 @@ jobs:
       - name: 验证真实root所有权、sudo和固定权限契约
         if: runner.os == 'Linux'
         run: sudo unshare --uts --fork env "GITHUB_WORKSPACE=$GITHUB_WORKSPACE" bash -c 'hostname ctiecaiserver && exec bash "$GITHUB_WORKSPACE/tools/ci_verify_uatctl_permissions.sh"'
+      - name: 验证Nginx激活资产真实root权限与状态机
+        if: runner.os == 'Linux'
+        run: sudo env "GITHUB_WORKSPACE=$GITHUB_WORKSPACE" python3 tools/ci_verify_uat_nginx_activation.py
 
   archive:
     name: 六镜像独立归档与完全离线导入

@@ -943,4 +943,12 @@
 - OCR决策：新增独立`ocr_smoke_verified`。既有`verify-core`在已有`core_verified`时只以活动Worker不可变Tag运行固定合成PNG、生产`PaddleOcrEngine`和`PP-OCRv6-small-v1`；容器固定无网络、只读根、零capability、无env-file/Secret、不连接业务服务，模型只读挂载且资源有界。结果必须非空并命中规范化后的`SMARTSCAN`与`2026`，只保存摘要、模型版本、行数、置信度范围和耗时。失败不推进新状态，也不修改既有`core_verified`。
 - 顺序：正常门禁改为`core_verified → ocr_smoke_verified → nginx_staged`。`stage-nginx`在缺少独立OCR门禁时失败关闭；`stop-core`后运行时OCR证据随核心状态失效，恢复后重新验证。不新增执行器或sudoers命令。
 - UAT语义：共享Nginx激活后的首页、API前缀、静态资源和Range自动检查只记录`shared_entry_verified`。`basic_uat_verified`必须另有七天内的人工确认，逐项覆盖登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF及Range，并绑定活动发布、共享入口和OCR冒烟证据摘要；首页200绝不自动完成基础UAT。
+
+## D-123：共享Nginx激活资产由固定现场配置确定性生成并闭环回滚
+
+- 日期：2026-11-30
+- 决定：`activate-nginx`只读取固定`/etc/nginx/sites-available/fastapi_8077.conf`及其固定启用绑定，拒绝符号链接替换、异常所有权/权限/硬链接、多个8077 server块、既有`/smartscan`或SmartScan include冲突。控制器只向唯一8077 server块插入固定include，生成root:root 0600的更新文件和激活计划，绑定原始、更新后、模板、目标权限及既有入口基线摘要；不接受用户路径或任意配置正文。
+- 激活：只安装固定SmartScan snippet和固定server配置，保存root:root 0600精确备份；`nginx -t`成功后才执行reload，禁止restart。激活失败自动恢复；若激活后共享入口、静态资源、API、Range、内部指标拒绝、既有入口或核心健康验证失败，也只允许使用该固定备份和snippet执行test/reload回滚。
+- 断点：失败回滚保留备份、计划和脱敏证据；摘要完全一致时可复用。若进程在配置/reload完成后、状态写入前中断，控制器核验全部固定对象后再次test/reload并续记，不重置`nginx_staged`之前的状态。回滚失败保持失败关闭，不伪造成功。
+- 边界：不修改80/443、证书、全局参数、其他location、容器、数据库、网络或Secret；`shared_entry_verified`仍不等于`basic_uat_verified`。
 - 安全边界：AI和控制器不读取或验证管理员密码。人工证据只保存脱敏引用摘要，接受后生成root拥有的摘要回执；HTTP入口必须把实时相机、企业微信和正式移动网络安全明确标记为未验证。OPS-001只有完整`basic_uat_verified`通过后才能完成。
