@@ -6,7 +6,7 @@
 
 OPS-002 的仓库侧交付包括主机 TLS 入口模板、证书与私钥离线校验、Nginx `internal` 文件发送容器集成测试、BBR 只读快照/对照/回滚工具和人工验收清单。它不会连接公司服务器、申请真实证书、开放防火墙、修改内核参数或执行公网压测。
 
-GOV-005新增`deploy/nginx/shared-8077-smartscan-location.conf.template`，它只包含`/smartscan`跳转、内部指标拒绝和`/smartscan/`代理三个location，不含`server`、`listen`、证书或其他服务配置。实际include位置、`nginx -t`、reload和回滚均需单独服务器变更授权。
+GOV-005新增`deploy/nginx/shared-8077-smartscan-location.conf.template`，它只包含`/smartscan`跳转、内部指标拒绝和`/smartscan/`代理三个location，不含`server`、`listen`、证书或其他服务配置。OPS-001Q把固定include插入、`nginx -t`、reload、入口验证和失败回滚收敛到统一控制器；它只操作固定8077配置与SmartScan snippet，不接受任意路径，也不触碰80/443或其他location。
 
 CI 使用自签名测试证书、隔离容器和小型固定文件，只证明配置语法、入口约束、内部重定向、Range 和失败关闭行为可重复；不能代替真实域名、可信证书、手机网络、大文件吞吐或 BBR 前后对照。因此 OPS-002 在仓库侧合并后仍保持“等待人工验收”。
 

@@ -155,7 +155,12 @@ def _paths(tmp_path: Path) -> uatctl.Paths:
         runtime_env=config / "runtime.env",
         activation_plan=config / "nginx-activation.json",
         staged_nginx=config / "nginx-smartscan-8077.locations.conf",
+        prepared_nginx_config=config / "nginx-8077-server.updated.conf",
+        nginx_backup=config / "nginx-8077-server.original.conf",
+        nginx_rollback_evidence=config / "nginx-rollback-evidence.json",
         active_nginx=tmp_path / "etc" / "nginx" / "snippets" / "smartscan-uat-8077.locations.conf",
+        nginx_server_config=tmp_path / "etc" / "nginx" / "sites-available" / "fastapi_8077.conf",
+        nginx_enabled_config=tmp_path / "etc" / "nginx" / "sites-available" / "fastapi_8077.conf",
         compose_file=libexec / "docker-compose.uat.yml",
         nginx_template=libexec / "shared-8077-smartscan-location.conf",
         validator_module=libexec / "smartscan_uat_validators.py",
@@ -206,14 +211,58 @@ def _prepare_ocr_smoke(paths: uatctl.Paths, runner: FakeRunner) -> None:
     runner.results[("ocr-smoke",)] = uatctl.CommandResult(0, json.dumps(smoke_output), "")
 
 
+def _prepare_nginx_entry_files(paths: uatctl.Paths) -> None:
+    original = "server {\n    listen 8077;\n    location /existing { return 204; }\n}\n"
+    closing = original.rfind("}")
+    updated = f"{original[:closing]}    {uatctl.NGINX_INCLUDE_LINE}\n{original[closing:]}"
+    paths.nginx_server_config.parent.mkdir(parents=True, exist_ok=True)
+    paths.active_nginx.parent.mkdir(parents=True, exist_ok=True)
+    paths.nginx_server_config.write_bytes(updated.encode())
+    paths.nginx_server_config.chmod(0o644)
+    paths.prepared_nginx_config.write_bytes(updated.encode())
+    paths.prepared_nginx_config.chmod(0o600)
+    paths.nginx_backup.write_bytes(original.encode())
+    paths.nginx_backup.chmod(0o600)
+    paths.active_nginx.write_bytes(paths.nginx_template.read_bytes())
+    paths.active_nginx.chmod(0o644)
+    _write_json(
+        paths.activation_plan,
+        {
+            "schema_version": 1,
+            "kind": "smartscan-uat-nginx-activation",
+            "confirmed": True,
+            "server_config": str(paths.nginx_server_config),
+            "enabled_config": str(paths.nginx_enabled_config),
+            "include_path": str(paths.active_nginx),
+            "include_line": uatctl.NGINX_INCLUDE_LINE,
+            "current_sha256": uatctl._sha256(paths.nginx_backup),
+            "updated_sha256": uatctl._sha256(paths.nginx_server_config),
+            "template_sha256": uatctl._sha256(paths.nginx_template),
+            "target_uid": TEST_UID,
+            "target_gid": TEST_UID,
+            "target_mode": 0o644,
+            "baseline_probe": {
+                "path": "/",
+                "status": 302,
+                "location_sha256": hashlib.sha256(b"/login").hexdigest(),
+            },
+        },
+    )
+
+
 def _mock_shared_entry(monkeypatch: pytest.MonkeyPatch) -> None:
     class Response:
-        def __init__(self, status: int, content_range: str = "") -> None:
+        def __init__(self, status: int, content_range: str = "", location: str = "") -> None:
             self.status = status
             self.content_range = content_range
+            self.location = location
 
         def getheader(self, name: str, default: str = "") -> str:
-            return self.content_range if name == "Content-Range" else default
+            if name == "Content-Range":
+                return self.content_range
+            if name == "Location":
+                return self.location
+            return default
 
         def __enter__(self):
             return self
@@ -223,11 +272,22 @@ def _mock_shared_entry(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def open_request(request, **_kwargs):
         url = request.full_url
+        if url.endswith(":8077/smartscan"):
+            return Response(308, location="/smartscan/")
         if url.endswith("/smartscan/app.js") and request.headers.get("Range"):
             return Response(206, "bytes 0-0/4096")
+        if url.endswith("/smartscan/api/internal/metrics"):
+            return Response(404)
+        if url.endswith(":8077/"):
+            return Response(302, location="/login")
         return Response(200)
 
+    class Opener:
+        open = staticmethod(open_request)
+
     monkeypatch.setattr(uatctl.urllib.request, "urlopen", open_request)
+    monkeypatch.setattr(uatctl.urllib.request, "build_opener", lambda *_args: Opener())
+    monkeypatch.setattr(uatctl.Controller, "_wait_core_health", lambda _self: None)
 
 
 def test_ocr_smoke_synthetic_input_bytes_are_repository_pinned() -> None:
@@ -1710,6 +1770,366 @@ def test_stage_nginx_rejects_existing_core_without_ocr_smoke(tmp_path: Path) -> 
         controller.stage_nginx()
 
 
+def _prepare_nginx_activation_controller(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner: FakeRunner | None = None
+) -> tuple[uatctl.Controller, uatctl.Paths, FakeRunner, str]:
+    paths = _paths(tmp_path)
+    runner = runner or FakeRunner()
+    controller = uatctl.Controller(paths, runner, root_uid=TEST_UID, deploy_uid=TEST_UID)
+    template = (
+        "location = /smartscan { return 308 /smartscan/; }\n"
+        "location ^~ /smartscan/ { proxy_pass http://127.0.0.1:18082/; }\n"
+    )
+    paths.nginx_template.write_text(template, encoding="utf-8")
+    paths.nginx_template.chmod(0o644)
+    monkeypatch.setitem(
+        uatctl.INSTALLED_ASSET_SHA256,
+        "shared-8077-smartscan-location.conf",
+        uatctl._sha256(paths.nginx_template),
+    )
+    paths.nginx_server_config.parent.mkdir(parents=True, exist_ok=True)
+    paths.active_nginx.parent.mkdir(parents=True, exist_ok=True)
+    original = "server {\n    listen 8077;\n    location = /existing-health { return 204; }\n}\n"
+    paths.nginx_server_config.write_text(original, encoding="utf-8")
+    paths.nginx_server_config.chmod(0o644)
+    for step in (
+        "preflight",
+        "storage_verified",
+        "models_verified",
+        "config_verified",
+        "release_accepted",
+        "images_imported",
+        "images_verified",
+        "identities_verified",
+        "ownership_applied",
+        "database_started",
+        "database_verified",
+        "migrations_completed",
+        "core_started",
+        "core_verified",
+        "ocr_smoke_verified",
+    ):
+        controller._record(step)
+    controller.stage_nginx()
+    _mock_shared_entry(monkeypatch)
+    return controller, paths, runner, original
+
+
+def test_nginx_activation_generates_fixed_assets_and_reaches_shared_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller, paths, runner, original = _prepare_nginx_activation_controller(
+        tmp_path, monkeypatch
+    )
+
+    activated = controller.activate_nginx()
+
+    assert activated["step"] == "nginx_activated"
+    if os.name != "nt":
+        assert paths.activation_plan.stat().st_mode & 0o777 == 0o600
+        assert paths.prepared_nginx_config.stat().st_mode & 0o777 == 0o600
+        assert paths.nginx_backup.stat().st_mode & 0o777 == 0o600
+    assert paths.nginx_backup.read_text(encoding="utf-8") == original
+    updated = paths.nginx_server_config.read_text(encoding="utf-8")
+    assert updated.count(uatctl.NGINX_INCLUDE_LINE) == 1
+    assert "location = /existing-health" in updated
+    assert paths.active_nginx.read_bytes() == paths.nginx_template.read_bytes()
+    plan = json.loads(paths.activation_plan.read_text(encoding="utf-8"))
+    assert plan["server_config"] == str(paths.nginx_server_config)
+    assert plan["template_sha256"] == uatctl._sha256(paths.nginx_template)
+    assert plan["current_sha256"] == uatctl._sha256(paths.nginx_backup)
+    assert [call for call in runner.calls if call[:1] == ["/usr/sbin/nginx"]] == [
+        ["/usr/sbin/nginx", "-t"],
+        ["/usr/sbin/nginx", "-s", "reload"],
+    ]
+
+    verified = controller.verify_uat()
+
+    assert verified == {
+        "status": "waiting_confirmation",
+        "next_required": "basic_uat_evidence",
+        "shared_entry_verified": True,
+        "secrets_included": False,
+    }
+    status = controller.status()
+    assert "nginx_activated" in status["completed"]
+    assert "shared_entry_verified" in status["completed"]
+    assert "basic_uat_verified" not in status["completed"]
+
+
+@pytest.mark.parametrize("failed_action", ["test", "reload"])
+def test_nginx_activation_command_failure_restores_exact_backup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed_action: str
+) -> None:
+    class FailingRunner(FakeRunner):
+        def __init__(self) -> None:
+            super().__init__()
+            self.failed = False
+
+        def run(self, arguments: list[str], **kwargs) -> str:
+            if arguments[:1] == ["/usr/sbin/nginx"]:
+                is_failure = (
+                    failed_action == "test"
+                    and arguments == ["/usr/sbin/nginx", "-t"]
+                    or failed_action == "reload"
+                    and arguments == ["/usr/sbin/nginx", "-s", "reload"]
+                )
+                if is_failure and not self.failed:
+                    self.failed = True
+                    self.calls.append(arguments)
+                    raise uatctl.ControllerError("command_failed:nginx")
+            return super().run(arguments, **kwargs)
+
+    runner = FailingRunner()
+    controller, paths, _, original = _prepare_nginx_activation_controller(
+        tmp_path, monkeypatch, runner
+    )
+
+    with pytest.raises(uatctl.ControllerError, match="nginx_activation_failed_rolled_back"):
+        controller.activate_nginx()
+
+    assert paths.nginx_server_config.read_text(encoding="utf-8") == original
+    assert not paths.active_nginx.exists()
+    assert "nginx_activated" not in controller.status()["completed"]
+    rollback = json.loads(paths.nginx_rollback_evidence.read_text(encoding="utf-8"))
+    assert rollback["status"] == "passed"
+    assert rollback["reason"] == "activation_command_failed"
+
+
+def test_shared_entry_failure_rolls_back_without_erasing_core_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller, paths, _, original = _prepare_nginx_activation_controller(tmp_path, monkeypatch)
+    controller.activate_nginx()
+
+    original_request = controller._nginx_request
+
+    def fail_home(path: str, **kwargs):
+        if path == "/smartscan/":
+            return 502, "", ""
+        return original_request(path, **kwargs)
+
+    monkeypatch.setattr(controller, "_nginx_request", fail_home)
+
+    with pytest.raises(
+        uatctl.ControllerError, match="shared_entry_verification_failed_rolled_back"
+    ):
+        controller.verify_uat()
+
+    status = controller.status()
+    assert "core_verified" in status["completed"]
+    assert "ocr_smoke_verified" in status["completed"]
+    assert "nginx_staged" in status["completed"]
+    assert "nginx_activated" not in status["completed"]
+    assert "shared_entry_verified" not in status["completed"]
+    assert status["next_required"] == "nginx_activated"
+    assert paths.nginx_server_config.read_text(encoding="utf-8") == original
+    assert not paths.active_nginx.exists()
+
+
+def test_nginx_rollback_command_failure_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class RollbackFailureRunner(FakeRunner):
+        def __init__(self) -> None:
+            super().__init__()
+            self.nginx_tests = 0
+
+        def run(self, arguments: list[str], **kwargs) -> str:
+            if arguments == ["/usr/sbin/nginx", "-t"]:
+                self.nginx_tests += 1
+                if self.nginx_tests == 2:
+                    self.calls.append(arguments)
+                    raise uatctl.ControllerError("command_failed:nginx")
+            return super().run(arguments, **kwargs)
+
+    runner = RollbackFailureRunner()
+    controller, paths, _, _ = _prepare_nginx_activation_controller(tmp_path, monkeypatch, runner)
+    controller.activate_nginx()
+    monkeypatch.setattr(
+        controller,
+        "_nginx_request",
+        lambda path, **_kwargs: (
+            (502, "", "") if path == "/smartscan/" else (308, "", "/smartscan/")
+        ),
+    )
+
+    with pytest.raises(uatctl.ControllerError, match="nginx_rollback_failed"):
+        controller.verify_uat()
+
+    evidence = json.loads(paths.nginx_rollback_evidence.read_text(encoding="utf-8"))
+    assert evidence["status"] == "failed"
+    assert "shared_entry_verified" not in controller.status()["completed"]
+
+
+@pytest.mark.parametrize(
+    "config,reason",
+    [
+        (
+            "server { listen 8077; location /smartscan/ { return 200; } }\n",
+            "nginx_smartscan_route_conflict",
+        ),
+        (
+            f"server {{ listen 8077; {uatctl.NGINX_INCLUDE_LINE} }}\n",
+            "nginx_smartscan_route_conflict",
+        ),
+        (
+            "server { listen 8077; }\nserver { listen 8077; }\n",
+            "nginx_8077_server_count_invalid",
+        ),
+    ],
+)
+def test_nginx_asset_generation_rejects_conflicts_and_ambiguous_server(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    config: str,
+    reason: str,
+) -> None:
+    controller, paths, _, _ = _prepare_nginx_activation_controller(tmp_path, monkeypatch)
+    paths.nginx_server_config.write_text(config, encoding="utf-8")
+    paths.nginx_server_config.chmod(0o644)
+
+    with pytest.raises(uatctl.ControllerError, match=reason):
+        controller.activate_nginx()
+
+    assert not paths.activation_plan.exists()
+    assert not paths.prepared_nginx_config.exists()
+    assert not paths.nginx_backup.exists()
+    assert not paths.active_nginx.exists()
+
+
+def test_nginx_activation_rejects_target_hardlink_and_core_health_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller, paths, _, _ = _prepare_nginx_activation_controller(tmp_path, monkeypatch)
+    hardlink = paths.nginx_server_config.with_name("hardlink.conf")
+    os.link(paths.nginx_server_config, hardlink)
+
+    with pytest.raises(uatctl.ControllerError, match="nginx_server_config_hardlink_invalid"):
+        controller.activate_nginx()
+
+    hardlink.unlink()
+    monkeypatch.setattr(
+        controller,
+        "_wait_core_health",
+        lambda: (_ for _ in ()).throw(uatctl.ControllerError("core_health_timeout")),
+    )
+    with pytest.raises(uatctl.ControllerError, match="core_health_timeout"):
+        controller.activate_nginx()
+    assert not paths.activation_plan.exists()
+    assert not paths.prepared_nginx_config.exists()
+
+
+def test_nginx_activation_rejects_partial_tampered_and_path_injected_assets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller, paths, _, _ = _prepare_nginx_activation_controller(tmp_path, monkeypatch)
+    _write_json(paths.activation_plan, {"partial": True})
+    with pytest.raises(uatctl.ControllerError, match="nginx_activation_assets_partial"):
+        controller.activate_nginx()
+    paths.activation_plan.unlink()
+
+    controller._prepare_nginx_activation_assets()
+    plan = json.loads(paths.activation_plan.read_text(encoding="utf-8"))
+    plan["server_config"] = "/etc/nginx/nginx.conf"
+    _write_json(paths.activation_plan, plan)
+    with pytest.raises(uatctl.ControllerError, match="nginx_activation_plan_paths_invalid"):
+        controller.activate_nginx()
+
+    plan["server_config"] = str(paths.nginx_server_config)
+    _write_json(paths.activation_plan, plan)
+    paths.prepared_nginx_config.write_text("tampered", encoding="utf-8")
+    paths.prepared_nginx_config.chmod(0o600)
+    with pytest.raises(uatctl.ControllerError, match="nginx_updated_digest_mismatch"):
+        controller.activate_nginx()
+    assert not paths.nginx_backup.exists()
+    assert not paths.active_nginx.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="符号链接和精确Unix权限由Linux门禁验证")
+def test_nginx_activation_rejects_symlink_and_writable_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller, paths, _, _ = _prepare_nginx_activation_controller(tmp_path, monkeypatch)
+    real = paths.nginx_server_config.with_name("real.conf")
+    paths.nginx_server_config.replace(real)
+    paths.nginx_server_config.symlink_to(real)
+    with pytest.raises(uatctl.ControllerError, match="fixed_json_invalid"):
+        controller.activate_nginx()
+
+    paths.nginx_server_config.unlink()
+    real.replace(paths.nginx_server_config)
+    paths.nginx_server_config.chmod(0o666)
+    with pytest.raises(uatctl.ControllerError, match="fixed_json_mode_invalid"):
+        controller.activate_nginx()
+
+
+def test_nginx_activation_and_shared_verification_are_idempotent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller, _, runner, _ = _prepare_nginx_activation_controller(tmp_path, monkeypatch)
+
+    assert controller.activate_nginx()["already_complete"] is False
+    assert controller.activate_nginx()["already_complete"] is True
+    assert controller.verify_uat()["shared_entry_verified"] is True
+    assert controller.verify_uat()["shared_entry_verified"] is True
+
+    nginx_calls = [call for call in runner.calls if call[:1] == ["/usr/sbin/nginx"]]
+    assert nginx_calls.count(["/usr/sbin/nginx", "-s", "reload"]) == 1
+    assert controller.status()["completed"].count("nginx_activated") == 1
+    assert controller.status()["completed"].count("shared_entry_verified") == 1
+
+
+def test_nginx_activation_resumes_after_reload_before_state_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller, paths, runner, _ = _prepare_nginx_activation_controller(tmp_path, monkeypatch)
+    controller.activate_nginx()
+    state = json.loads(paths.state_file.read_text(encoding="utf-8"))
+    state["completed"].remove("nginx_activated")
+    paths.state_file.write_text(json.dumps(state), encoding="utf-8")
+    os.chmod(paths.state_file, 0o600)
+
+    result = controller.activate_nginx()
+
+    assert result["status"] == "passed"
+    assert runner.calls[-2:] == [
+        ["/usr/sbin/nginx", "-t"],
+        ["/usr/sbin/nginx", "-s", "reload"],
+    ]
+
+
+def test_nginx_activation_reuses_exact_backup_after_successful_rollback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class OneShotReloadFailure(FakeRunner):
+        def __init__(self) -> None:
+            super().__init__()
+            self.failed = False
+
+        def run(self, arguments: list[str], **kwargs) -> str:
+            if arguments == ["/usr/sbin/nginx", "-s", "reload"] and not self.failed:
+                self.failed = True
+                self.calls.append(arguments)
+                raise uatctl.ControllerError("command_failed:nginx")
+            return super().run(arguments, **kwargs)
+
+    runner = OneShotReloadFailure()
+    controller, paths, runner, original = _prepare_nginx_activation_controller(
+        tmp_path, monkeypatch, runner
+    )
+    with pytest.raises(uatctl.ControllerError, match="nginx_activation_failed_rolled_back"):
+        controller.activate_nginx()
+    assert paths.nginx_backup.read_text(encoding="utf-8") == original
+
+    result = controller.activate_nginx()
+
+    assert result["status"] == "passed"
+    assert (
+        paths.nginx_server_config.read_text(encoding="utf-8").count(uatctl.NGINX_INCLUDE_LINE) == 1
+    )
+
+
 def test_homepage_http_success_records_shared_entry_but_not_basic_uat(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1719,6 +2139,7 @@ def test_homepage_http_success_records_shared_entry_but_not_basic_uat(
         controller._record(step)
     _write_json(paths.ocr_smoke_evidence, {"status": "passed"})
     _write_json(paths.installed_release, {"release_id": "fixed-release"})
+    _prepare_nginx_entry_files(paths)
     _mock_shared_entry(monkeypatch)
 
     result = controller.verify_uat()
@@ -1739,6 +2160,7 @@ def test_manual_basic_uat_evidence_is_release_bound_and_excludes_https_features(
         controller._record(step)
     _write_json(paths.ocr_smoke_evidence, {"status": "passed"})
     _write_json(paths.installed_release, {"release_id": "fixed-release"})
+    _prepare_nginx_entry_files(paths)
     _mock_shared_entry(monkeypatch)
     assert controller.verify_uat()["status"] == "waiting_confirmation"
     evidence = {
@@ -1797,6 +2219,7 @@ def test_manual_basic_uat_evidence_accepts_legal_whitespace_and_field_order(
         controller._record(step)
     _write_json(paths.ocr_smoke_evidence, {"status": "passed"})
     _write_json(paths.installed_release, {"release_id": "fixed-release"})
+    _prepare_nginx_entry_files(paths)
     _mock_shared_entry(monkeypatch)
     assert controller.verify_uat()["status"] == "waiting_confirmation"
     evidence = {

@@ -102,7 +102,7 @@ root 拥有的 `/etc/smartscan/uat/uatctl-state.json` 只记录脱敏状态和�
 
 静态 `Config.User` 只有同时给出数字 UID:GID 时才直接采用；否则控制器对单个固定本地镜像执行 `--network none`、只读根、无挂载/端口/Secret、`cap-drop ALL`、`no-new-privileges` 和 CPU/内存/PID 限制的固定 `id -u/-g` 探测，并生成 root 拥有的 `image-identities.json`。
 
-Nginx激活不接受命令行路径。共同使用人必须在固定配置根预先安装root拥有的`nginx-activation.json`和`nginx-8077-server.updated.conf`：确认文件记录已审核的现有8077配置绝对路径、变更前SHA-256和更新后SHA-256，更新文件必须只包含一次固定SmartScan include。控制器先保存固定root备份，再安装固定location和已审核配置；`nginx -t`或reload任一步失败会恢复精确备份、移除本次唯一snippet并重新测试/reload。完整配置正文和内部路径不进入Git或脱敏输出。
+Nginx激活不接受命令行路径。OPS-001Q后，控制器从固定`/etc/nginx/sites-available/fastapi_8077.conf`现场生成root拥有的`nginx-activation.json`和`nginx-8077-server.updated.conf`：只允许唯一8077 server块，只插入一次固定SmartScan include，并绑定原始、更新后、模板、目标权限与既有入口基线摘要。控制器先保存固定root备份，再安装固定location和更新配置；`nginx -t`或reload失败会恢复精确备份，激活后的共享入口验证失败也执行同一受限回滚。配置正文、内部路径和Secret不进入Git或脱敏输出。
 
 ## 一次性人工安装
 

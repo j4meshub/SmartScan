@@ -111,9 +111,11 @@ CI使用合成确认夹具，只证明规则可运行；夹具网段、摘要和
 
 ## 当前外部门禁
 
-截至2026-11-30，loop、OCR模型、配置、四张网络、六镜像、身份、所有权、PostgreSQL健康、空库迁移`20261022_0024`、修复Worker、安全Web、双CPU Worker、最小回环代理及18082均已完成现场验证，AI关闭，`core_started/core_verified`均已通过。共享Nginx尚未修改。既有`core_verified`不证明目标服务器真实执行过一次OCR推理；OPS-001P2必须先增加`ocr_smoke_verified`，通过后才可进入独立的Nginx stage/activate门禁。
+截至2026-11-30，loop、OCR模型、配置、四张网络、六镜像、身份、所有权、PostgreSQL健康、空库迁移`20261022_0024`、修复Worker、安全Web、双CPU Worker、最小回环代理、18082及固定合成输入真实OCR均已完成现场验证，AI关闭，`core_started/core_verified/ocr_smoke_verified/nginx_staged`均已通过。共享Nginx活动配置尚未修改；OPS-001Q升级后从该断点确定性生成激活资产并闭环验证/回滚。
 
 共享入口自动检查和完整基础UAT是不同状态：8077首页、API前缀、静态资源和Range只完成`shared_entry_verified`；`basic_uat_verified`必须有登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF和Range的人工脱敏证据。控制器不读取管理员密码，HTTP环境继续明确排除实时相机、企微和正式移动网络安全。详见[OPS-001P2固定OCR运行冒烟与基础UAT证据门禁](OPS001P2_OCR_SMOKE_AND_BASIC_UAT.md)。
+
+共享Nginx激活固定为：`stage-nginx`只暂存已审核snippet；`activate-nginx`检查固定8077目标、拒绝SmartScan冲突并生成摘要绑定的激活计划和更新文件，保存固定备份后执行`nginx -t`与reload；`verify-uat`验证308、H5、静态资源、API、内部指标拒绝、Range、既有入口基线及核心健康。激活或入口验证失败均只使用控制器固定备份回滚，回滚再次要求`nginx -t`后reload，禁止restart和任意路径。
 
 OPS-001P采用第四张专用publish网络和同Web镜像的最小非root代理。精确publish CIDR只在仓库外确认；代理无业务挂载和Secret，但非internal网络带来的理论出站路径属于当前UAT接受的有限风险。详见[OPS-001P Web资源与回环入口兼容修复](OPS001P_WEB_LOOPBACK_ENTRY.md)。
 
