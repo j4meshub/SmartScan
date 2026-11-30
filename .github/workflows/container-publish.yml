@@ -95,7 +95,7 @@ jobs:
           set -euo pipefail
           image="local/${{ matrix.image }}:${{ github.sha }}"
           docker run --rm --entrypoint sh "$image" -c \
-            'apk info -v libxml2 | grep -Eq "^libxml2-2\.13\.9-r5([[:space:]]|$)"'
+            'apk list --installed libxml2 | grep -Eq "^libxml2-2\.13\.9-r5[[:space:]]"'
           test "$(docker run --rm --entrypoint awk "$image" 'NR==1 {print}' /etc/nginx/nginx.conf)" = "worker_processes 1;"
           docker run --rm --network none --add-host api:127.0.0.1 \
             --entrypoint nginx "$image" -t -c /etc/nginx/nginx.conf
