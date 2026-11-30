@@ -98,8 +98,8 @@ OPS-001P1控制器、Compose和回环拓扑已安装并完成`core_verified`。O
 
 | 资产 | SHA-256 |
 |---|---|
-| `deploy/ops/smartscan-uatctl` | `fc54f10ed73b0429e7de2c7bfa9ec0b26e8550eb6b10307f8be35c1b4d75ddb9` |
-| `deploy/ops/smartscan_uatctl.py` | `60a219e9b380ba45ab35ed782c3ccf0338e9c7e79cfd5593b1a483b71e350ddf` |
+| `deploy/ops/smartscan-uatctl` | `47862006578f84efaf631e1ff2fe1ccc4ed792afcb7ef5c7985950a27fc16538` |
+| `deploy/ops/smartscan_uatctl.py` | `226d4432faa8276e921cc164853753071a1f4986468c1058c410698d063c2fd9` |
 | `deploy/compose/docker-compose.uat.yml` | `01b5970c309074a19e5722c8ce2ae2a1a646b69cea6777b29140121cb1d76b37` |
 | `deploy/ops/smartscan_uat_validators.py`（不变） | `27916a63ea05c9fb149255b5ee63edc1bd43b1f4e26ec347266eef6026e0467b` |
 | `deploy/sudoers/smartscan-uatctl`（不变） | `081caf34e05798cc556e495728b6b88ce3b2318a3990ca4351d347a2ffcefef3` |

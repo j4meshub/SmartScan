@@ -2445,6 +2445,8 @@ class Controller:
             "2g",
             "--pids-limit",
             "256",
+            "--env",
+            "HOME=/tmp/smartscan-home",
             "--tmpfs",
             "/tmp:rw,noexec,nosuid,nodev,size=512m,mode=1777,uid=10001,gid=10001",
             "--mount",

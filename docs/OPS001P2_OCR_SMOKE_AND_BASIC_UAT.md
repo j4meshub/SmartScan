@@ -30,7 +30,7 @@ sudo -n /usr/local/libexec/smartscan/smartscan-uatctl verify-core
 - `--pull never`、`--network none`、`--read-only`；
 - `--user 10001:10001`、`--cap-drop ALL`、`no-new-privileges`；
 - 1.25 CPU、2 GiB内存、256 PID；
-- 512 MiB有界`/tmp` tmpfs；
+- 512 MiB有界`/tmp` tmpfs，固定`HOME=/tmp/smartscan-home`，与生产Worker的PaddleX缓存约束一致；
 - 只读挂载`/mnt/data/smartscan/uat/models/ocr`；
 - 不使用env-file、不挂载业务数据、不连接任何Docker网络或业务服务。
 
@@ -77,8 +77,8 @@ d52709bfd19d3d12640c0dcffc99046a39e0c12ec98373bce4e2225dffdb38f6
 
 | 资产 | LF SHA-256 | 安装模式 |
 |---|---|---|
-| `deploy/ops/smartscan-uatctl` | `fc54f10ed73b0429e7de2c7bfa9ec0b26e8550eb6b10307f8be35c1b4d75ddb9` | `root:root 0755` |
-| `deploy/ops/smartscan_uatctl.py` | `60a219e9b380ba45ab35ed782c3ccf0338e9c7e79cfd5593b1a483b71e350ddf` | `root:root 0755` |
+| `deploy/ops/smartscan-uatctl` | `47862006578f84efaf631e1ff2fe1ccc4ed792afcb7ef5c7985950a27fc16538` | `root:root 0755` |
+| `deploy/ops/smartscan_uatctl.py` | `226d4432faa8276e921cc164853753071a1f4986468c1058c410698d063c2fd9` | `root:root 0755` |
 
 合并后必须从main合并提交的Git对象导出LF原始字节，上传到固定普通用户暂存目录。共同使用人审核后按“Python控制器→包装器”安装，包装器最后切换内置摘要门禁：
 

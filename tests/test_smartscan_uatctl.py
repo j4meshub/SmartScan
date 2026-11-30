@@ -1670,6 +1670,9 @@ def test_verify_core_from_existing_core_checkpoint_runs_only_fixed_real_ocr_smok
     ]
     assert "no-new-privileges:true" in smoke_call
     assert "--env-file" not in smoke_call
+    assert ["--env", "HOME=/tmp/smartscan-home"] == smoke_call[
+        smoke_call.index("--env") : smoke_call.index("--env") + 2
+    ]
     assert "--pull" in smoke_call and "never" in smoke_call
     assert all("compose" not in item for item in smoke_call)
 
