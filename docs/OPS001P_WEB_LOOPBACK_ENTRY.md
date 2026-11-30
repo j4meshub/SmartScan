@@ -14,7 +14,7 @@ OPS-001P1已从合并提交`1d1114f6a5e0f92535cf806405d572fac30b0b91`发布替�
 | 六镜像候选清单SHA-256 | `08fa4b151c8a73c8a97322f02fc87321daddb155dff3e1ce52b4c078202d3591` |
 | 六归档总大小 | `993,290,240`字节；仅Web归档变化 |
 
-PR #124离线运行`46343172948`已在Docker 29/containerd与传统隔离daemon完成相同闭环：从未验证核心安全停机，保留PostgreSQL和`20261022_0024`，接受并离线导入新Web，恢复主Web和loopback-proxy，验证真实OCR、回环18082、非回环拒绝、主Web无默认路由、代理无Secret/数据挂载、AI关闭、无Registry访问，并停在`stage-nginx`。这些证据只构成候选材料；用户明确接受前仍不得下载、上传、导入或部署。
+PR #124离线运行`46343172948`已在Docker 29/containerd与传统隔离daemon完成相同闭环：从未验证核心安全停机，保留PostgreSQL和`20261022_0024`，接受并离线导入新Web，恢复主Web和loopback-proxy，验证真实OCR、回环18082、非回环拒绝、主Web无默认路由、代理无Secret/数据挂载、AI关闭、无Registry访问，并停在`stage-nginx`。用户已于2026-11-30明确接受该替代Web、归档、清单和代理理论出站风险；服务器制品准备、最终资产升级和部署仍须按独立授权推进。
 
 ## 最终拓扑
 
@@ -94,7 +94,7 @@ OPS-001P1进一步收紧该语义：只有全部核心服务确认停止、Postg
 
 ## 冻结前最后一次升级资产
 
-OPS-001P1需要最后一次人工升级控制器和包装器，以安装安全停机/恢复断点与稳定候选上传接口；Compose、validators、sudoers和共享Nginx模板不变。下列摘要按仓库LF规范字节计算，最终安装仍须从OPS-001P1合并提交Git对象导出：
+OPS-001P1需要最后一次人工升级控制器、包装器和服务器仍未安装的最终Compose，以安装安全停机/恢复断点、loopback-proxy、publish网络与稳定候选上传接口。这里“Compose相对OPS-001P未变化”不代表服务器已经安装；2026-11-30无sudo审计证明现场仍为OPS-001N时代摘要。validators、sudoers和共享Nginx模板不变。下列摘要按仓库LF规范字节计算，最终安装必须从main Git对象导出：
 
 | 资产 | SHA-256 |
 |---|---|

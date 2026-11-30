@@ -7,6 +7,7 @@ import re
 import tarfile
 import urllib.error
 import urllib.request
+import zipfile
 from dataclasses import replace
 from pathlib import Path
 
@@ -436,6 +437,119 @@ def test_artifact_download_rejects_wrong_content_range(
             target,
             4,
         )
+
+
+def _release_map_zip(manifest_raw: bytes, release_id: str, digest: str) -> bytes:
+    output = io.BytesIO()
+    mapping = {
+        "release_id": release_id,
+        "release_manifest_sha256": digest,
+    }
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("release-manifest.json", manifest_raw)
+        archive.writestr("release-map.json", json.dumps(mapping))
+    return output.getvalue()
+
+
+def test_artifact_run_selection_skips_newer_mismatched_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    release = offline.load_release()
+    good = _release_map_zip(
+        offline.RELEASE_MANIFEST.read_bytes(), release.release_id, release.raw_sha256
+    )
+    wrong_manifest = b'{"release_id":"other"}\n'
+    wrong = _release_map_zip(wrong_manifest, "other", hashlib.sha256(wrong_manifest).hexdigest())
+    artifacts = {
+        200: [
+            {
+                "name": offline.CHANGED_IMAGE_ARTIFACT,
+                "expired": False,
+                "size_in_bytes": 1,
+                "archive_download_url": "changed-200",
+            },
+            {
+                "name": offline.RELEASE_MAP_ARTIFACT,
+                "expired": False,
+                "size_in_bytes": len(wrong),
+                "archive_download_url": "map-200",
+            },
+        ],
+        100: [
+            {
+                "name": offline.CHANGED_IMAGE_ARTIFACT,
+                "expired": False,
+                "size_in_bytes": 1,
+                "archive_download_url": "changed-100",
+            },
+            {
+                "name": offline.RELEASE_MAP_ARTIFACT,
+                "expired": False,
+                "size_in_bytes": len(good),
+                "archive_download_url": "map-100",
+            },
+        ],
+    }
+
+    def github_json(path: str, _token: str) -> dict:
+        if "/runs?" in path:
+            return {
+                "workflow_runs": [
+                    {"id": 200, "event": "workflow_dispatch"},
+                    {"id": 100, "event": "workflow_dispatch"},
+                ]
+            }
+        run_id = int(path.split("/runs/", 1)[1].split("/", 1)[0])
+        return {"artifacts": artifacts[run_id]}
+
+    def download(url: str, _token: str, target: Path, expected_size: int) -> None:
+        value = wrong if url == "map-200" else good
+        assert len(value) == expected_size
+        target.write_bytes(value)
+
+    monkeypatch.setattr(offline, "DOWNLOAD_ROOT", tmp_path)
+    monkeypatch.setattr(offline, "_github_json", github_json)
+    monkeypatch.setattr(offline, "_download_github_file", download)
+
+    run_id, selected = offline._select_artifact_run(release, "secret")
+
+    assert run_id == 100
+    assert set(selected) == {offline.CHANGED_IMAGE_ARTIFACT, offline.RELEASE_MAP_ARTIFACT}
+    assert not list(tmp_path.rglob("*.zip"))
+
+
+def test_publish_network_contract_and_upload_set_are_fixed(tmp_path: Path) -> None:
+    value = {
+        "schema_version": "1.0",
+        "network_name": "smartscan-uat-publish",
+        "subnet": "10.254.240.48/28",
+        "gateway": "10.254.240.49",
+        "risk_acknowledgement": "loopback-proxy-has-theoretical-egress",
+        "confirmation": {
+            "confirmed_by": "服务器共同使用人",
+            "confirmed_at": "2026-11-30T12:00:00+08:00",
+            "change_record": "OPS-001P1固定publish网络",
+            "validation_record": "Docker IPAM、路由、策略路由、接口和VPN均无重叠",
+            "rollback_record": "仅在零端点时删除SmartScan固定publish网络",
+        },
+    }
+    path = tmp_path / "publish-network.json"
+    path.write_text(json.dumps(value), encoding="utf-8")
+
+    assert offline._validate_publish_network(path) == value
+    release = offline.load_release()
+    assert offline._upload_names(release) == [
+        "smartscan-web-b231fa0446dc-linux-amd64.docker.tar",
+        "release-map.json",
+        "release-manifest.json",
+        "publish-network.json",
+    ]
+
+    value["subnet"] = "10.254.240.32/28"
+    value["gateway"] = "10.254.240.33"
+    path.write_text(json.dumps(value), encoding="utf-8")
+    with pytest.raises(offline.OfflineImageError, match="publish_network_existing_uat_overlap"):
+        offline._validate_publish_network(path)
 
 
 def test_ci_build_refuses_non_actions_environment(monkeypatch: pytest.MonkeyPatch) -> None:

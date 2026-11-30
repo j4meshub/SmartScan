@@ -8,12 +8,12 @@
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
 | 当前工作包 | `OPS-001P1` Web漏洞修复与安全停机断点 |
-| 工作包状态 | 等待人工验收；安全Web、离线归档、六镜像清单及Docker 29/传统daemon闭环均已通过，未自动接受或部署 |
-| 当前分支 | `codex/ops-001p1-finalize-progress`（仅记录最终合并证据） |
+| 工作包状态 | 安全Web候选已获用户接受；正在修复并验证精确Artifact选择与仓库外publish配置交付，未导入或部署 |
+| 当前分支 | `codex/ops-001p1-artifact-preparation-fix` |
 | 最后验证基线 | PR #124离线运行`46343172948`成功：Web归档`29,255,680`字节、SHA-256 `5fd398…6a36`，严格漏洞扫描通过；Docker 29/containerd与传统隔离daemon均从未验证核心执行安全停机、候选恢复、真实OCR和18082闭环，最终停在`stage-nginx`，无Registry访问或共享Nginx修改 |
 | 工作包提交 | 修复合并`1d1114f6a5e0f92535cf806405d572fac30b0b91`；候选制品与最终证据由PR #124合并为`67f376e93b72a1deebf8a36e2395722f1e44702d` |
-| PR | [#123](https://github.com/j4meshub/SmartScan/pull/123)、[#124](https://github.com/j4meshub/SmartScan/pull/124)均已合并；候选仍须用户明确接受，不因代码合并自动成为部署基线 |
-| 下一工作包 | 用户明确接受新Web digest、归档和六镜像清单后，完成最后一次人工控制器升级，再授权安全`stop-core`及一次连续离线恢复。共享Nginx仍为后续独立门禁 |
+| PR | [#123](https://github.com/j4meshub/SmartScan/pull/123)、[#124](https://github.com/j4meshub/SmartScan/pull/124)均已合并；用户已于2026-11-30明确接受替代Web、归档、清单及代理理论出站风险 |
+| 下一工作包 | 合并制品准备工具修复后，按精确清单下载并上传单Web归档、映射和仓库外publish确认；共同使用人人工完成最后一次控制器与Compose升级后，再单独授权安全`stop-core`和连续恢复。共享Nginx仍为后续独立门禁 |
 
 ## 当前工作包进展
 
@@ -22,6 +22,8 @@
 - 用户曾接受OPS-001P首个Web digest、归档和六镜像清单，但部署前最新按需流水线发现`libxml2 2.13.9-r1`的7个可修复High；接受已于2026-11-30正式撤回。该候选、归档摘要和清单摘要只保留为历史接受/撤回证据，通用离线工具和Actions均拒绝继续交付，不把新漏洞证据伪装成任务遗漏。
 - PR #123在固定Docker Official Images的Alpine 3.24基础后，最新扫描又证明基础层`libxml2 2.13.9-r3`仍有要求`r4/r5`的可修复High；最终镜像精确升级并验证`2.13.9-r5`。主线发布的替代Web源digest为`sha256:b231fa0446dc74353c1ff4b91c7794b2714474c01a2e72c8456f82c744838dcc`，来源提交`1d1114f6a5e0f92535cf806405d572fac30b0b91`，SBOM和SLSA来源证明已生成。新六镜像候选清单`uat-2026-11-30-web-security-fix.json`只替换Web，LF字节SHA-256为`08fa4b151c8a73c8a97322f02fc87321daddb155dff3e1ce52b4c078202d3591`；离线归档与双运行时闭环已完成，仅等待用户重新接受。
 - PR #124离线运行`46343172948`生成`smartscan-web-b231fa0446dc-linux-amd64.docker.tar`：`29,255,680`字节，SHA-256 `5fd39852173415fe2e623b093fe3a0a30072cb53ea24234751ddf9a07a136a36`。`linux/amd64`manifest为`sha256:e830cb7ad14885cfb532c70f25cf758bd3e3ee84cbf34655ef9cf24948769622`，Config为`sha256:a74d41a7134e53a002e7bbac2a5eaf15dbad21a3aa28ad364402e9b5789f9bfe`，含13个Layer及13个RootFS diff ID；六归档合计`993,290,240`字节。Docker 29/containerd和传统隔离daemon都从`core_started`未验证断点完成`stop-core → 候选接受 → 离线恢复 → core_verified`，PostgreSQL/0024不重置，真实OCR、回环18082、非回环拒绝、AI关闭、无Registry访问和Nginx前停止均通过。
+- 用户于2026-11-30正式接受上述替代Web、归档、六镜像清单和loopback-proxy理论出站风险。随后无sudo现场审计确认服务器仍安装OPS-001N时代Compose，不能把“相对OPS-001P未变化”误记为“已安装”；最终升级必须同时包含包装器、Python控制器和含代理/publish网络的Compose。validators已相同，sudoers普通用户不可读且本轮不以sudo绕过。
+- 首次自动下载按设计失败关闭：工作流上传通用`changed-image` Artifact，而下载器仍查找服务专用名称；没有下载、上传或部署错误制品。当前分支改为先用发布映射Artifact逐个匹配已接受清单摘要，再下载变化归档，并把固定`publish-network.json`纳入字段、CIDR、风险确认、`.part`续传、摘要和原子上传门禁。
 - 旧控制器`stop-core`虽停止服务，但会保留`core_started`完成标记且不形成可验证恢复断点，因此失败关闭后没有在服务器执行。OPS-001P1要求先验证核心全部停止和PostgreSQL健康，再记录活动发布/映射/身份摘要与`20261022_0024`；重复调用幂等，部分停止不得推进状态。新Web从该断点恢复并完整健康后才提交活动证据和清除断点。
 - OPS-001P将Nginx固定为单Worker，增加同镜像非root代理、第四张仓库外固定CIDR网络、Docker 29真实回环/非回环门禁，以及只替换Web的增量发布。`stop-core`已审计为保留PostgreSQL、迁移、活动发布、离线归档和回滚证据，只停止API、两个Worker、Web和代理；等待修复期间建议停止核心，但本工作包不执行。
 - OPS-001P完成后冻结UAT网络拓扑和`smartscan-uatctl`普通发布接口。候选清单改由固定部署用户0600上传入口交付；普通发布只更新已接受清单、固定digest和离线归档，不升级控制器、不新增执行器。只有协议或安全缺陷才允许再次人工升级控制器。

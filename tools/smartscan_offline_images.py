@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
@@ -36,6 +37,8 @@ DOWNLOAD_ROOT = ROOT / ".smartscan-offline-transfer" / "images"
 WORKFLOW_FILE = "uat-offline-images.yml"
 GITHUB_REPOSITORY = "j4meshub/SmartScan"
 ARTIFACT_CHUNK_SIZE = 8 * 1024 * 1024
+CHANGED_IMAGE_ARTIFACT = "smartscan-uat-offline-changed-image"
+RELEASE_MAP_ARTIFACT = "smartscan-uat-offline-release-map"
 ALLOWED_REGISTRY_PREFIX = "ghcr.io/j4meshub/smartscan-"
 ALLOWED_PLATFORM = "linux/amd64"
 SERVER_ALIAS = "smartscan-server"
@@ -62,6 +65,12 @@ REDIRECT_SUFFIXES = (
 )
 BASE_WORKER_ARCHIVE_SIZE = 499_025_920
 BASE_WORKER_ARCHIVE_SHA256 = "4f71e50cd25b0d40cc201b87cef6859c746fe9c7f490832859c553c7dd7b99db"
+PUBLISH_NETWORK_NAME = "smartscan-uat-publish"
+PUBLISH_NETWORK_RISK = "loopback-proxy-has-theoretical-egress"
+EXISTING_UAT_NETWORKS = tuple(
+    ipaddress.ip_network(value)
+    for value in ("10.254.240.0/28", "10.254.240.16/28", "10.254.240.32/28")
+)
 
 
 class OfflineImageError(RuntimeError):
@@ -874,28 +883,100 @@ def _download_github_file(url: str, token: str, target: Path, expected_size: int
     os.replace(part, target)
 
 
-def download_artifacts() -> dict[str, Any]:
-    release = load_release()
-    token = _git_credential()
+def _artifact_matches_release(path: Path, release: ReleaseSpec) -> bool:
+    """只用小型发布映射Artifact选择与已接受清单完全相同的运行。"""
+
+    try:
+        with zipfile.ZipFile(path) as archive:
+            files = [item for item in archive.infolist() if not item.is_dir()]
+            by_name = {Path(item.filename).name: item for item in files}
+            if len(by_name) != len(files) or set(by_name) != {
+                "release-map.json",
+                "release-manifest.json",
+            }:
+                return False
+            manifest_raw = archive.read(by_name["release-manifest.json"])
+            if hashlib.sha256(manifest_raw).hexdigest() != release.raw_sha256:
+                return False
+            manifest = _safe_json(manifest_raw, "artifact_release_manifest_invalid")
+            mapping = _safe_json(
+                archive.read(by_name["release-map.json"]), "artifact_release_map_invalid"
+            )
+    except (OSError, zipfile.BadZipFile, OfflineImageError):
+        return False
+    return (
+        manifest.get("release_id") == release.release_id
+        and mapping.get("release_id") == release.release_id
+        and mapping.get("release_manifest_sha256") == release.raw_sha256
+    )
+
+
+def _select_artifact_run(release: ReleaseSpec, token: str) -> tuple[int, dict[str, dict[str, Any]]]:
     runs = _github_json(
-        f"/repos/{GITHUB_REPOSITORY}/actions/workflows/{WORKFLOW_FILE}/runs?branch=main&status=success&per_page=20",
+        f"/repos/{GITHUB_REPOSITORY}/actions/workflows/{WORKFLOW_FILE}/runs?"
+        "branch=main&status=success&per_page=20",
         token,
     ).get("workflow_runs", [])
     _require(isinstance(runs, list) and runs, "offline_workflow_run_missing")
-    run = next((item for item in runs if item.get("event") == "workflow_dispatch"), None)
-    _require(isinstance(run, dict), "accepted_offline_workflow_run_missing")
-    run_id = int(run["id"])
-    artifacts = _github_json(
-        f"/repos/{GITHUB_REPOSITORY}/actions/runs/{run_id}/artifacts?per_page=100", token
-    ).get("artifacts", [])
-    by_name = {item.get("name"): item for item in artifacts if isinstance(item, dict)}
-    expected = [
-        f"smartscan-uat-offline-{item.service}"
-        for item in release.images
-        if item.service in release.changed_services
-    ]
-    expected.append("smartscan-uat-offline-release-map")
-    _require(all(name in by_name for name in expected), "offline_artifacts_incomplete")
+    root = DOWNLOAD_ROOT / release.release_id
+    root.mkdir(parents=True, exist_ok=True)
+    required = {CHANGED_IMAGE_ARTIFACT, RELEASE_MAP_ARTIFACT}
+    for run in runs:
+        if not isinstance(run, dict) or run.get("event") != "workflow_dispatch":
+            continue
+        run_id = int(run["id"])
+        artifacts = _github_json(
+            f"/repos/{GITHUB_REPOSITORY}/actions/runs/{run_id}/artifacts?per_page=100",
+            token,
+        ).get("artifacts", [])
+        by_name = {str(item.get("name")): item for item in artifacts if isinstance(item, dict)}
+        if not required.issubset(by_name):
+            continue
+        mapping_artifact = by_name[RELEASE_MAP_ARTIFACT]
+        if mapping_artifact.get("expired") is not False:
+            continue
+        probe = root / f".release-map-run-{run_id}.zip"
+        try:
+            _download_github_file(
+                str(mapping_artifact["archive_download_url"]),
+                token,
+                probe,
+                int(mapping_artifact.get("size_in_bytes", 0)),
+            )
+            if _artifact_matches_release(probe, release):
+                return run_id, by_name
+        finally:
+            probe.unlink(missing_ok=True)
+            probe.with_suffix(probe.suffix + ".part").unlink(missing_ok=True)
+    raise OfflineImageError("accepted_offline_workflow_run_missing")
+
+
+def _extract_artifact(path: Path, destination_root: Path) -> None:
+    with zipfile.ZipFile(path) as archive:
+        files = [value for value in archive.infolist() if not value.is_dir()]
+        _require(
+            files and all(".." not in PurePosixPath(value.filename).parts for value in files),
+            "artifact_zip_invalid",
+        )
+        for value in files:
+            name = Path(value.filename).name
+            _require(
+                name in {"release-map.json", "release-manifest.json"}
+                or ARCHIVE_NAME.fullmatch(name),
+                "artifact_file_unexpected",
+            )
+            destination = destination_root / name
+            temporary = destination.with_suffix(destination.suffix + ".part")
+            with archive.open(value) as source, temporary.open("wb") as output:
+                shutil.copyfileobj(source, output, length=1024 * 1024)
+            os.replace(temporary, destination)
+
+
+def download_artifacts() -> dict[str, Any]:
+    release = load_release()
+    token = _git_credential()
+    run_id, by_name = _select_artifact_run(release, token)
+    expected = [CHANGED_IMAGE_ARTIFACT, RELEASE_MAP_ARTIFACT]
     root = DOWNLOAD_ROOT / release.release_id
     root.mkdir(parents=True, exist_ok=True)
     for name in expected:
@@ -904,28 +985,68 @@ def download_artifacts() -> dict[str, Any]:
         zip_path = root / f".{name}.zip"
         artifact_size = int(item.get("size_in_bytes", 0))
         _download_github_file(str(item["archive_download_url"]), token, zip_path, artifact_size)
-        with zipfile.ZipFile(zip_path) as archive:
-            files = [value for value in archive.infolist() if not value.is_dir()]
-            _require(
-                files and all(".." not in PurePosixPath(value.filename).parts for value in files),
-                "artifact_zip_invalid",
-            )
-            for value in files:
-                name_only = Path(value.filename).name
-                _require(
-                    name_only in {"release-map.json", "release-manifest.json"}
-                    or ARCHIVE_NAME.fullmatch(name_only),
-                    "artifact_file_unexpected",
-                )
-                destination = root / name_only
-                temporary = destination.with_suffix(destination.suffix + ".part")
-                with archive.open(value) as source, temporary.open("wb") as output:
-                    shutil.copyfileobj(source, output, length=1024 * 1024)
-                os.replace(temporary, destination)
+        _extract_artifact(zip_path, root)
         zip_path.unlink()
     result = verify_archives()
     result["github_run_id"] = run_id
     return result
+
+
+def _validate_publish_network(path: Path) -> dict[str, Any]:
+    _require(path.is_file() and not path.is_symlink(), "publish_network_file_invalid")
+    _require(path.stat().st_size <= 16 * 1024, "publish_network_file_too_large")
+    value = _safe_json(path.read_bytes(), "publish_network_json_invalid")
+    _require(
+        set(value)
+        == {
+            "schema_version",
+            "network_name",
+            "subnet",
+            "gateway",
+            "risk_acknowledgement",
+            "confirmation",
+        },
+        "publish_network_fields_invalid",
+    )
+    _require(value.get("schema_version") == "1.0", "publish_network_schema_invalid")
+    _require(value.get("network_name") == PUBLISH_NETWORK_NAME, "publish_network_name_invalid")
+    _require(
+        value.get("risk_acknowledgement") == PUBLISH_NETWORK_RISK,
+        "publish_network_risk_ack_missing",
+    )
+    try:
+        subnet = ipaddress.ip_network(str(value.get("subnet", "")), strict=True)
+        gateway = ipaddress.ip_address(str(value.get("gateway", "")))
+    except ValueError as exc:
+        raise OfflineImageError("publish_network_ipam_invalid") from exc
+    _require(
+        isinstance(subnet, ipaddress.IPv4Network) and subnet.is_private and subnet.prefixlen == 28,
+        "publish_network_subnet_invalid",
+    )
+    _require(gateway == subnet.network_address + 1, "publish_network_gateway_invalid")
+    _require(
+        not any(subnet.overlaps(current) for current in EXISTING_UAT_NETWORKS),
+        "publish_network_existing_uat_overlap",
+    )
+    confirmation = value.get("confirmation")
+    _require(isinstance(confirmation, dict), "publish_network_confirmation_invalid")
+    _require(
+        set(confirmation)
+        == {
+            "confirmed_by",
+            "confirmed_at",
+            "change_record",
+            "validation_record",
+            "rollback_record",
+        },
+        "publish_network_confirmation_fields_invalid",
+    )
+    for field in confirmation:
+        _require(
+            isinstance(confirmation[field], str) and confirmation[field].strip(),
+            f"publish_network_confirmation_missing:{field}",
+        )
+    return value
 
 
 def _run_checked(arguments: list[str], *, input_stream: BinaryIO | None = None) -> str:
@@ -951,9 +1072,21 @@ def _run_remote(command: str, *, input_stream: BinaryIO | None = None) -> str:
     return _run_checked(["ssh", SERVER_ALIAS, command], input_stream=input_stream)
 
 
+def _upload_names(release: ReleaseSpec) -> list[str]:
+    names = [
+        item.archive_name for item in release.images if item.service in release.changed_services
+    ] + ["release-map.json", "release-manifest.json"]
+    if release.changed_services == ("web",):
+        names.append("publish-network.json")
+    return names
+
+
 def upload_archives() -> dict[str, Any]:
     release = load_release()
     verify_archives()
+    publish_network = DOWNLOAD_ROOT / release.release_id / "publish-network.json"
+    if release.changed_services == ("web",):
+        _validate_publish_network(publish_network)
     identity = _run_remote('printf \'%s:%s:%s\' "$(hostname -s)" "$(whoami)" "$(id -u)"')
     _require(identity == "ctiecaiserver:szhzx:1000", "server_identity_mismatch")
     upload_root = shlex.quote(str(SERVER_UPLOAD_ROOT))
@@ -968,12 +1101,7 @@ def upload_archives() -> dict[str, Any]:
         f"umask 077; test ! -L {shlex.quote(str(remote_root))}; "
         f"mkdir -p {shlex.quote(str(remote_root))}; chmod 700 {shlex.quote(str(remote_root))}"
     )
-    names = [
-        item.archive_name for item in release.images if item.service in release.changed_services
-    ] + [
-        "release-map.json",
-        "release-manifest.json",
-    ]
+    names = _upload_names(release)
     for name in names:
         path = root / name
         size, digest = path.stat().st_size, _sha256_file(path)
@@ -1103,6 +1231,12 @@ def status() -> dict[str, Any]:
         "status": "passed",
         "release_id": release.release_id,
         "archives": files,
+        "publish_network": (
+            "complete"
+            if (root / "publish-network.json").is_file()
+            and not (root / "publish-network.json").is_symlink()
+            else "missing"
+        ),
         "secrets_included": False,
     }
 
