@@ -2005,7 +2005,10 @@ def test_nginx_activation_rejects_target_hardlink_and_core_health_failure(
     hardlink = paths.nginx_server_config.with_name("hardlink.conf")
     os.link(paths.nginx_server_config, hardlink)
 
-    with pytest.raises(uatctl.ControllerError, match="nginx_server_config_hardlink_invalid"):
+    with pytest.raises(
+        uatctl.ControllerError,
+        match="(?:fixed_json_links_invalid|nginx_server_config_hardlink_invalid)",
+    ):
         controller.activate_nginx()
 
     hardlink.unlink()

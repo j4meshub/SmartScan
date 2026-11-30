@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """在一次性Linux root环境验证Nginx激活资产的真实权限与状态机。"""
 
 from __future__ import annotations
