@@ -1,13 +1,13 @@
 ARG NGINX_BASE_IMAGE
 FROM ${NGINX_BASE_IMAGE}
 
-ARG LIBXML2_VERSION=2.13.9-r2
+ARG LIBXML2_MIN_VERSION=2.13.9-r2
 
-# 固定修复版本，避免部署前漏洞库更新后仍从可变仓库解析到旧包。
-# 若该精确版本从上游仓库消失或被替换，构建必须失败关闭并重新审计。
-RUN apk upgrade --no-cache \
-    && apk add --no-cache --upgrade "libxml2=${LIBXML2_VERSION}" \
-    && test "$(apk info -v libxml2)" = "libxml2-${LIBXML2_VERSION}"
+# 基础镜像由工作流固定到Docker Official Images的完整digest；不在构建时从
+# 可变APK仓库替换运行库。构建必须证明固定基础层已经包含修复版本或更高版本。
+RUN installed="$(apk info -v libxml2 | sed 's/^libxml2-//')" \
+    && test -n "${installed}" \
+    && test "$(apk version -t "${installed}" "${LIBXML2_MIN_VERSION}")" != "<"
 
 LABEL org.opencontainers.image.title="SmartScan Web" \
       org.opencontainers.image.description="SmartScan H5、管理后台与内部文件发送入口"

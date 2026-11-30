@@ -922,6 +922,6 @@
 - 状态：已决定；OPS-001P1实施中
 - 新证据：用户曾接受D-119中的Web digest、归档和六镜像清单，但部署前按需离线工作流`46333914619`使用最新漏洞数据复扫时发现Alpine `libxml2 2.13.9-r1`存在7个可修复High，修复版本为`2.13.9-r2`。全Critical仍为0，但可修复High/Critical硬门禁失败，Artifact尚未上传，旧候选没有下载、上传或部署。
 - 撤回：上述接受已正式撤回。旧digest、归档摘要和清单摘要继续保留为历史接受与撤回证据，不能被通用离线工具、Actions或控制器继续交付；该变化是供应链门禁发现的新证据，不是任务遗漏，也不得用忽略规则、改级、旧漏洞库或不成立的VEX绕过。
-- 镜像修复：Web运行镜像必须精确安装并验证至少`libxml2 2.13.9-r2`，重新生成SBOM、SLSA、固定digest、离线归档和只替换Web的六镜像清单，并重新完成零Critical、零可修复High、Docker 29/containerd与传统daemon的真实闭环。
+- 镜像修复：Web运行镜像必须验证至少`libxml2 2.13.9-r2`。旧Alpine 3.21仓库只提供`2.13.9-r1`，不能以构建时包升级安全达到门禁；因此固定到Docker Official Images的`nginx:1.30.8-alpine3.24@sha256:8eb04fe3…c0d3`，直接验证固定基础层中的修复版本，不依赖可变APK仓库。随后重新生成SBOM、SLSA、固定digest、离线归档和只替换Web的六镜像清单，并重新完成零Critical、零可修复High、Docker 29/containerd与传统daemon的真实闭环。
 - 停机语义：现场旧核心已`core_started`但未`core_verified`。`stop-core`必须在API、双CPU Worker、主Web和代理全部确认停止且PostgreSQL仍健康后，才删除`core_started/core_verified`并写入root拥有的`core_stop_checkpoint`；断点固定绑定活动发布、映射、本地镜像引用、身份摘要和`20261022_0024`。部分停止、数据库异常或证据漂移均不得写入成功状态，重复调用只验证既有断点。
 - 恢复语义：安全停机后允许登记不同release ID的单Web候选，历史已激活Worker增量记录继续作为证据保留。控制器先离线验证并暂存新Web运行引用，不提前覆盖活动发布；核心全部恢复并通过回环、资源、双Worker、真实OCR及AI关闭门禁后，才提交活动清单、映射和身份并清除停机断点。该修复是UAT拓扑与普通发布协议冻结前的最后兼容修复，不新增执行器或通用root自更新能力。

@@ -61,7 +61,7 @@ def test_pull_requests_cannot_publish_or_deploy() -> None:
         assert forbidden not in text.lower()
 
 
-def test_images_install_available_security_updates() -> None:
+def test_images_use_audited_security_update_strategy() -> None:
     for dockerfile in PYTHON_DOCKERFILES:
         text = dockerfile.read_text(encoding="utf-8")
         assert "apt-get update" in text
@@ -69,7 +69,15 @@ def test_images_install_available_security_updates() -> None:
         assert "rm -rf /var/lib/apt/lists/*" in text
 
     nginx_dockerfile = (ROOT / "deploy" / "nginx" / "Dockerfile").read_text(encoding="utf-8")
-    assert "apk upgrade --no-cache" in nginx_dockerfile
+    workflow = WORKFLOW.read_text(encoding="utf-8")
+    fixed_base = (
+        "nginx:1.30.8-alpine3.24@"
+        "sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3"
+    )
+    assert workflow.count(fixed_base) == 2
+    assert "apk upgrade --no-cache" not in nginx_dockerfile
+    assert "LIBXML2_MIN_VERSION=2.13.9-r2" in nginx_dockerfile
+    assert 'apk version -t "${installed}" "${LIBXML2_MIN_VERSION}"' in nginx_dockerfile
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"pillow>=13.0,<14"' in pyproject
 
