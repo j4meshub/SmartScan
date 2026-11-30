@@ -7,15 +7,21 @@
 | 项目 | 当前值 |
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
-| 当前工作包 | `OPS-001P1` Web漏洞修复与安全停机断点 |
-| 工作包状态 | 安全Web候选已获用户接受；正在修复并验证精确Artifact选择与仓库外publish配置交付，未导入或部署 |
-| 当前分支 | `codex/ops-001p1-artifact-preparation-fix` |
-| 最后验证基线 | PR #124离线运行`46343172948`成功：Web归档`29,255,680`字节、SHA-256 `5fd398…6a36`，严格漏洞扫描通过；Docker 29/containerd与传统隔离daemon均从未验证核心执行安全停机、候选恢复、真实OCR和18082闭环，最终停在`stage-nginx`，无Registry访问或共享Nginx修改 |
-| 工作包提交 | 修复合并`1d1114f6a5e0f92535cf806405d572fac30b0b91`；候选制品与最终证据由PR #124合并为`67f376e93b72a1deebf8a36e2395722f1e44702d` |
-| PR | [#123](https://github.com/j4meshub/SmartScan/pull/123)、[#124](https://github.com/j4meshub/SmartScan/pull/124)均已合并；用户已于2026-11-30明确接受替代Web、归档、清单及代理理论出站风险 |
-| 下一工作包 | 合并制品准备工具修复后，按精确清单下载并上传单Web归档、映射和仓库外publish确认；共同使用人人工完成最后一次控制器与Compose升级后，再单独授权安全`stop-core`和连续恢复。共享Nginx仍为后续独立门禁 |
+| 当前工作包 | `OPS-001P2` 固定OCR运行冒烟与基础UAT证据门禁 |
+| 工作包状态 | 仓库实现与CI验证中；本工作包不连接服务器，未执行OCR冒烟或共享Nginx操作 |
+| 当前分支 | `codex/ops-001p2-ocr-smoke-gate` |
+| 最后验证基线 | 现场`core_started/core_verified`均已通过：PostgreSQL、API、双Worker、Web、代理、资源、四网及18082正常，AI关闭；但该历史尚未证明目标服务器真实执行过一次OCR推理 |
+| 工作包提交 | 待本工作包中文提交与PR |
+| PR | 待创建 |
+| 下一工作包 | PR合并并人工升级控制器两文件后，从现有`core_verified`断点单独执行一次`verify-core`，只新增`ocr_smoke_verified`；通过后才讨论共享Nginx stage/activate |
 
 ## 当前工作包进展
+
+- 现场替代安全Web发布已完成恢复并通过`core_started/core_verified`。既有历史不删除、不改写：它证明服务健康、双Worker新鲜心跳、资源、网络和回环入口，但没有目标服务器真实OCR推理证据；共享Nginx仍未stage/activate。
+- OPS-001P2复用现有`verify-core`授权。在已有`core_verified`时，命令不重建或重启核心，只以活动Worker不可变Tag运行固定名称一次性容器：`network none`、只读根、零capability、无env-file/Secret、模型只读挂载和有界资源。固定合成PNG SHA-256为`d52709…38f6`，调用生产`PaddleOcrEngine`与`PP-OCRv6-small-v1`，规范化结果必须包含`SMARTSCAN`和`2026`。
+- 新状态顺序为`core_verified → ocr_smoke_verified → nginx_staged`；OCR失败不推进状态，也不抹除既有`core_verified`。`stop-core`会使运行时相关的OCR门禁一并失效，恢复后必须重新冒烟。
+- `verify-uat`语义已纠正：8077首页、API前缀、静态资源和Range检查只记录`shared_entry_verified`。`basic_uat_verified`还必须取得部署用户0600人工证据，绑定当前发布、共享入口证据与OCR冒烟证据摘要，并逐项确认登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF和Range。控制器不读取管理员密码，HTTP明确不覆盖实时相机、企微和正式移动安全。
+- 本地验证：Ruff与格式检查通过；全量Python `689 passed, 44 skipped`、覆盖率`87.74%`；控制器专项`51 passed, 7 skipped`；H5 Node测试`48 passed`；空库完整升级与迁移漂移检查通过。Windows未安装Playwright可执行文件且无Docker CLI，浏览器E2E、传统daemon及Docker 29/containerd真实模型路径由PR CI执行，不把本地缺少运行时误记为测试通过。
 
 - 用户决定采用“专用publish网络 + 最小非root loopback-proxy”。主Web继续只连接internal edge且不发布端口；代理复用Web镜像，不挂载业务数据、不读取Secret，只连接edge和publish并发布`127.0.0.1:18082`。publish网络理论上具有出站路径，这是基础UAT明确接受的有限风险，不能描述为绝对无出站。
 - 旧Web在128核宿主机使用`worker_processes auto`，产生128个Worker进程并达到PID/内存硬上限；Docker 29的仅internal网络未形成HostConfig所声明的回环监听。根因属于Web运行资源与入口拓扑兼容，不是API、Worker、数据库或OCR故障。

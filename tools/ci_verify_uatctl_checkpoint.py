@@ -390,6 +390,10 @@ def main() -> None:
         previous_map=CONFIG / "previous-release-map.json",
         previous_local_images=CONFIG / "previous-local-images.env",
         previous_identities=CONFIG / "previous-image-identities.json",
+        ocr_smoke_evidence=CONFIG / "ocr-smoke-evidence.json",
+        shared_entry_evidence=CONFIG / "shared-entry-evidence.json",
+        basic_uat_evidence=ARCHIVES / "basic-uat-evidence.json",
+        basic_uat_receipt=CONFIG / "basic-uat-receipt.json",
     )
     controller = uatctl.Controller(
         paths,
@@ -605,7 +609,14 @@ def main() -> None:
     }
     final = controller.status()
     assert final["next_required"] == "nginx_staged"
-    assert {"core_started", "core_verified"}.issubset(final["completed"])
+    assert {"core_started", "core_verified", "ocr_smoke_verified"}.issubset(final["completed"])
+    smoke = json.loads(paths.ocr_smoke_evidence.read_text(encoding="utf-8"))
+    assert smoke["input_sha256"] == uatctl.OCR_SMOKE_INPUT_SHA256
+    assert smoke["model_version"] == "PP-OCRv6-small-v1"
+    assert smoke["feature_hits"] == ["SMARTSCAN", "2026"]
+    assert smoke["line_count"] > 0
+    assert smoke["network"] == "none"
+    assert smoke["secrets_included"] is False
     assert "core_stop_checkpoint" not in controller._state()
     assert not paths.active_nginx.exists()
     release, _ = controller._fixed_release()

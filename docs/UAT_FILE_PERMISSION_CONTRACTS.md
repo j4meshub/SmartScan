@@ -36,6 +36,10 @@
 | 上传根中的基础/候选 `release-manifest.json`、`release-map.json`与归档 | `szhzx:szhzx 0600` | 部署用户上传证据；`UPLOADED_RELEASE_DEPLOY_0600` |
 | `/home/szhzx/smartscan-uat-offline-images/candidate-release.json` | `szhzx:szhzx 0600` | 冻结后的固定候选入口；普通文件、非符号链接、单硬链接，摘要须与候选目录清单一致 |
 | `/etc/smartscan/uat/publish-network-evidence.json` | `root:root 0600` | publish网络仓库外CIDR、风险接受、现场冲突检查和回滚证据 |
+| `/etc/smartscan/uat/ocr-smoke-evidence.json` | `root:root 0600` | 固定合成输入、模型版本、结果摘要和耗时；不含完整OCR文字 |
+| `/etc/smartscan/uat/shared-entry-evidence.json` | `root:root 0600` | 8077首页、API前缀、静态资源和Range入口证据 |
+| `/home/szhzx/smartscan-uat-offline-images/basic-uat-evidence.json` | `szhzx:szhzx 0600` | 人工基础UAT确认，绑定当前发布及自动证据摘要，不含密码或原始用户数据 |
+| `/etc/smartscan/uat/basic-uat-receipt.json` | `root:root 0600` | 人工证据接受回执和摘要绑定；首页HTTP 200不能生成该回执 |
 
 以上敏感JSON使用`INTERNAL_STATE_ROOT_0600`或`UPLOADED_RELEASE_DEPLOY_0600`。任何内部JSON变为`0644`都必须拒绝；历史root候选的0644策略不再参与普通发布路径。
 
@@ -55,3 +59,4 @@
 - Ubuntu单元作业使用真实root文件和真实sudo调用包装器；固定上传候选只接受部署用户0600，0640、0644、0664、0777、错误所有者、符号链接、硬链接和异常类型均拒绝。
 - Python加载器以同一`UPLOADED_RELEASE_DEPLOY_0600`策略验证固定候选入口；内部root JSON仍只接受0600。
 - Docker 29/containerd完整断点测试从`core_started`接受单Web候选，导入和验证新Web、创建经确认的publish网络、原子激活主Web与代理，并验证回环可达/非回环不可达、真实OCR、AI关闭和共享Nginx未接触。
+- OPS-001P2在两种Docker运行时都用生产OCR适配器运行固定无网络冒烟；单元测试另行证明缺少`ocr_smoke_verified`时不能stage Nginx，以及仅有首页HTTP 200时不能生成`basic_uat_verified`。

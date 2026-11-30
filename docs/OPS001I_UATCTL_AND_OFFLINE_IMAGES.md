@@ -246,9 +246,11 @@ sudo -n /usr/local/libexec/smartscan/smartscan-uatctl resume-basic-uat
 
 1. `run-migrations`：不可逆数据库迁移；
 2. 再次 `resume-basic-uat`：启动并验证核心服务；
-3. `stage-nginx`：只在 SmartScan 配置根暂存固定片段；
-4. `activate-nginx`：共享 Nginx 增量和 reload；
-5. 生产上线、删除、数据清理或网络清理：不属于普通控制器授权。
+3. `verify-core`：核心健康后运行固定无网络真实OCR冒烟，独立记录`ocr_smoke_verified`；现有`core_verified`断点不会重启服务；
+4. `stage-nginx`：只在`core_verified`和`ocr_smoke_verified`均通过后，于SmartScan配置根暂存固定片段；
+5. `activate-nginx`：共享 Nginx 增量和 reload；
+6. `verify-uat`：先记录共享入口证据，完整人工UAT证据存在且绑定当前发布后才记录`basic_uat_verified`；
+7. 生产上线、删除、数据清理或网络清理：不属于普通控制器授权。
 
 `stop-core` 只停止固定核心服务并保留数据库、网络、镜像和数据。`rollback-images` 只允许切换到预先安装并验证的上一发布映射；它不删除当前镜像或数据。任何异常对象、Tag/image ID漂移、部分状态或摘要不一致都会失败关闭。
 

@@ -19,8 +19,10 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
@@ -58,6 +60,13 @@ PLATFORM = "linux/amd64"
 PROJECT = "smartscan-uat"
 MIGRATION_TARGET = "20261022_0024"
 MIGRATION_STORAGE_ROOT = "/tmp/smartscan-data"
+OCR_SMOKE_CONTAINER = "smartscan-uat-ocr-smoke"
+OCR_SMOKE_INPUT_SHA256 = "d52709bfd19d3d12640c0dcffc99046a39e0c12ec98373bce4e2225dffdb38f6"
+OCR_SMOKE_MODEL_VERSION = "PP-OCRv6-small-v1"
+OCR_SMOKE_FEATURES = ("SMARTSCAN", "2026")
+# 1200x240、黑白、高对比度的合成 PNG，仅含“SMARTSCAN OCR 2026”。
+# 字节直接固定在受审查控制器中，既不会读取用户数据，也不会写入业务数据目录。
+OCR_SMOKE_PNG_BASE64 = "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"
 EXPECTED_SERVICES = {"postgres", "api", "worker", "ai-gateway", "web", "ops"}
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 LOCAL_TAG = re.compile(r"^smartscan-uat-[a-z0-9-]+:sha256-[0-9a-f]{12}$")
@@ -175,6 +184,12 @@ class Paths:
     previous_web_local_images: Path = Path("/etc/smartscan/uat/previous-web-local-images.env")
     previous_web_identities: Path = Path("/etc/smartscan/uat/previous-web-image-identities.json")
     publish_network_evidence: Path = Path("/etc/smartscan/uat/publish-network-evidence.json")
+    ocr_smoke_evidence: Path = Path("/etc/smartscan/uat/ocr-smoke-evidence.json")
+    shared_entry_evidence: Path = Path("/etc/smartscan/uat/shared-entry-evidence.json")
+    basic_uat_evidence: Path = Path(
+        "/home/szhzx/smartscan-uat-offline-images/basic-uat-evidence.json"
+    )
+    basic_uat_receipt: Path = Path("/etc/smartscan/uat/basic-uat-receipt.json")
 
 
 class Runner(Protocol):
@@ -268,6 +283,61 @@ def _stream_sha256(stream) -> str:
     return digest.hexdigest()
 
 
+def _ocr_smoke_program() -> str:
+    """返回在固定 Worker 镜像内执行的脱敏真实 OCR 程序。"""
+
+    return f"""import base64
+import hashlib
+import io
+import json
+import re
+import time
+import unicodedata
+from pathlib import Path
+from PIL import Image
+from services.api.app.config import Settings
+from services.worker.app.ocr import PaddleOcrEngine
+
+payload = base64.b64decode({OCR_SMOKE_PNG_BASE64!r}, validate=True)
+if hashlib.sha256(payload).hexdigest() != {OCR_SMOKE_INPUT_SHA256!r}:
+    raise SystemExit("ocr_smoke_input_digest_mismatch")
+settings = Settings(
+    _env_file=None,
+    storage_root=Path("/tmp/smartscan-data"),
+    ocr_model_root=Path("/opt/smartscan/models/ocr"),
+    ocr_model_version={OCR_SMOKE_MODEL_VERSION!r},
+    ocr_package_version="3.7.0",
+    ocr_engine_version="3.3.1",
+    ocr_cpu_threads=2,
+)
+started = time.perf_counter()
+engine = PaddleOcrEngine(settings)
+with Image.open(io.BytesIO(payload)) as image:
+    lines = list(engine.recognize(image))
+normalized = re.sub(
+    r"[^A-Z0-9]+",
+    "",
+    unicodedata.normalize("NFKC", " ".join(item.text for item in lines)).upper(),
+)
+features = [item for item in {OCR_SMOKE_FEATURES!r} if item in normalized]
+if not lines or features != list({OCR_SMOKE_FEATURES!r}):
+    raise SystemExit("ocr_smoke_feature_gate_failed")
+confidences = [float(item.confidence) for item in lines]
+result = {{
+    "confidence_max": round(max(confidences), 6),
+    "confidence_min": round(min(confidences), 6),
+    "duration_ms": round((time.perf_counter() - started) * 1000),
+    "feature_hits": features,
+    "input_sha256": {OCR_SMOKE_INPUT_SHA256!r},
+    "line_count": len(lines),
+    "model_version": engine.model_version,
+    "normalized_result_sha256": hashlib.sha256(normalized.encode("utf-8")).hexdigest(),
+    "status": "passed",
+}}
+print(json.dumps(result, ensure_ascii=True, sort_keys=True))
+"""
+
+
 def _tar_json(bundle: tarfile.TarFile, member: tarfile.TarInfo, reason: str) -> dict[str, Any]:
     stream = bundle.extractfile(member)
     _require(stream is not None, reason)
@@ -333,6 +403,43 @@ def _load_json(
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
+        raise ControllerError(f"fixed_json_content_invalid:{path.name}") from exc
+    _require(isinstance(value, dict), f"fixed_json_root_invalid:{path.name}")
+    return value
+
+
+def _load_strict_json(
+    path: Path,
+    *,
+    policy: FixedFilePolicy,
+    expected_root_uid: int = 0,
+    expected_deploy_uid: int = 1000,
+    maximum_bytes: int = 64 * 1024,
+) -> dict[str, Any]:
+    """读取小型证据 JSON；拒绝重复键、非 UTF-8、超大输入及尾随内容。"""
+
+    _verify_fixed_file(
+        path,
+        policy,
+        expected_root_uid=expected_root_uid,
+        expected_deploy_uid=expected_deploy_uid,
+    )
+    _require(path.stat().st_size <= maximum_bytes, f"fixed_json_too_large:{path.name}")
+
+    def without_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        value: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in value:
+                raise ValueError("duplicate_json_key")
+            value[key] = item
+        return value
+
+    try:
+        text = path.read_bytes().decode("utf-8", errors="strict").lstrip()
+        decoder = json.JSONDecoder(object_pairs_hook=without_duplicates)
+        value, end = decoder.raw_decode(text)
+        _require(not text[end:].strip(), f"fixed_json_trailing_content:{path.name}")
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         raise ControllerError(f"fixed_json_content_invalid:{path.name}") from exc
     _require(isinstance(value, dict), f"fixed_json_root_invalid:{path.name}")
     return value
@@ -1002,8 +1109,10 @@ class Controller:
             "migrations_completed",
             "core_started",
             "core_verified",
+            "ocr_smoke_verified",
             "nginx_staged",
             "nginx_activated",
+            "shared_entry_verified",
             "basic_uat_verified",
         )
         return next((item for item in sequence if item not in completed), "complete")
@@ -2279,27 +2388,155 @@ class Controller:
                 time.sleep(2)
         _require(not last_reason, f"core_health_timeout:{last_reason}")
 
+    def _active_worker_tag(self) -> str:
+        _verify_fixed_file(
+            self.paths.local_images_env,
+            FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+            expected_root_uid=self.root_uid,
+        )
+        _require(self.paths.local_images_env.stat().st_size <= 16 * 1024, "local_images_too_large")
+        values: dict[str, str] = {}
+        for raw_line in self.paths.local_images_env.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            key, separator, value = line.partition("=")
+            _require(separator == "=" and key not in values, "local_images_content_invalid")
+            values[key] = value
+        tag = values.get("SMARTSCAN_UAT_WORKER_RUNTIME_IMAGE", "")
+        _require(LOCAL_TAG.fullmatch(tag) is not None, "worker_runtime_tag_invalid")
+        _require(tag.startswith("smartscan-uat-worker:"), "worker_runtime_tag_invalid")
+        return tag
+
+    def _run_ocr_smoke(self) -> dict[str, Any]:
+        worker_tag = self._active_worker_tag()
+        existing = self.runner.run(
+            [
+                "/usr/bin/docker",
+                "ps",
+                "-a",
+                "--filter",
+                f"name=^/{OCR_SMOKE_CONTAINER}$",
+                "--format",
+                "{{.Names}}",
+            ]
+        ).strip()
+        _require(not existing, "ocr_smoke_container_exists")
+        command = [
+            "/usr/bin/docker",
+            "run",
+            "--rm",
+            "--name",
+            OCR_SMOKE_CONTAINER,
+            "--pull",
+            "never",
+            "--network",
+            "none",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges:true",
+            "--user",
+            "10001:10001",
+            "--cpus",
+            "1.25",
+            "--memory",
+            "2g",
+            "--pids-limit",
+            "256",
+            "--tmpfs",
+            "/tmp:rw,noexec,nosuid,nodev,size=512m,mode=1777,uid=10001,gid=10001",
+            "--mount",
+            (
+                f"type=bind,src={self.paths.data_root / 'models' / 'ocr'},"
+                "dst=/opt/smartscan/models/ocr,readonly"
+            ),
+            worker_tag,
+            "python",
+            "-c",
+            _ocr_smoke_program(),
+        ]
+        result = self.runner.run_result(command, timeout_seconds=300)
+        _require(result.returncode == 0, "ocr_smoke_container_failed")
+        lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+        _require(lines and len(lines[-1]) <= 4096, "ocr_smoke_output_invalid")
+        evidence = _json_command_output(lines[-1], "ocr_smoke_output_invalid")
+        _require(isinstance(evidence, dict), "ocr_smoke_output_invalid")
+        expected_keys = {
+            "confidence_max",
+            "confidence_min",
+            "duration_ms",
+            "feature_hits",
+            "input_sha256",
+            "line_count",
+            "model_version",
+            "normalized_result_sha256",
+            "status",
+        }
+        _require(set(evidence) == expected_keys, "ocr_smoke_output_invalid")
+        _require(evidence.get("status") == "passed", "ocr_smoke_failed")
+        _require(evidence.get("input_sha256") == OCR_SMOKE_INPUT_SHA256, "ocr_smoke_input_invalid")
+        _require(
+            evidence.get("model_version") == OCR_SMOKE_MODEL_VERSION, "ocr_smoke_model_invalid"
+        )
+        _require(
+            evidence.get("feature_hits") == list(OCR_SMOKE_FEATURES), "ocr_smoke_feature_invalid"
+        )
+        _require(
+            isinstance(evidence.get("line_count"), int) and evidence["line_count"] > 0,
+            "ocr_smoke_empty",
+        )
+        _require(
+            all(
+                isinstance(evidence.get(key), (int, float)) and 0 <= float(evidence[key]) <= 1
+                for key in ("confidence_min", "confidence_max")
+            ),
+            "ocr_smoke_confidence_invalid",
+        )
+        _require(
+            isinstance(evidence.get("duration_ms"), int) and evidence["duration_ms"] > 0,
+            "ocr_smoke_duration_invalid",
+        )
+        _require(
+            SHA256.fullmatch(str(evidence.get("normalized_result_sha256", ""))) is not None,
+            "ocr_smoke_result_digest_invalid",
+        )
+        safe_evidence = {
+            **evidence,
+            "container_name": OCR_SMOKE_CONTAINER,
+            "network": "none",
+            "runtime_tag_sha256": hashlib.sha256(worker_tag.encode()).hexdigest(),
+            "secrets_included": False,
+        }
+        _atomic_json(self.paths.ocr_smoke_evidence, safe_evidence)
+        return safe_evidence
+
     def verify_core(self) -> dict[str, Any]:
         self._require_steps("core_started")
-        self._wait_core_health()
-        state = self._state()
-        pending = state.get("pending_release_update")
-        checkpoint = state.get("core_stop_checkpoint")
-        if (
-            isinstance(pending, dict)
-            and pending.get("status") == "staged_from_stop"
-            and isinstance(checkpoint, dict)
-            and checkpoint.get("status") == "passed"
-        ):
-            self._finalize_stopped_web_release()
-        result = self._record("core_verified")
-        state = self._state()
-        state.pop("core_stop_checkpoint", None)
-        _atomic_json(self.paths.state_file, state)
-        return result
+        if not self._completed("core_verified"):
+            self._wait_core_health()
+            state = self._state()
+            pending = state.get("pending_release_update")
+            checkpoint = state.get("core_stop_checkpoint")
+            if (
+                isinstance(pending, dict)
+                and pending.get("status") == "staged_from_stop"
+                and isinstance(checkpoint, dict)
+                and checkpoint.get("status") == "passed"
+            ):
+                self._finalize_stopped_web_release()
+            self._record("core_verified")
+            state = self._state()
+            state.pop("core_stop_checkpoint", None)
+            _atomic_json(self.paths.state_file, state)
+        # core_verified 只证明服务、心跳、资源、网络和回环入口；真实推理独立记录。
+        # 重复 verify-core 会重新执行相同无网络冒烟，但不会重复创建状态。
+        evidence = self._run_ocr_smoke()
+        return self._record("ocr_smoke_verified", evidence)
 
     def stage_nginx(self) -> dict[str, Any]:
-        self._require_steps("core_verified")
+        self._require_steps("core_verified", "ocr_smoke_verified")
         _require(
             self.paths.nginx_template.is_file() and not self.paths.nginx_template.is_symlink(),
             "nginx_template_invalid",
@@ -2418,11 +2655,181 @@ class Controller:
             raise ControllerError("nginx_activation_rolled_back") from None
         return self._record("nginx_activated")
 
+    @staticmethod
+    def _shared_entry_request(path: str, *, range_request: bool = False) -> tuple[int, str]:
+        headers = {"Range": "bytes=0-0"} if range_request else {}
+        request = urllib.request.Request(f"http://127.0.0.1:8077{path}", headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                getter = getattr(response, "getheader", lambda _name, _default="": _default)
+                return int(response.status), str(getter("Content-Range", ""))
+        except urllib.error.HTTPError as exc:
+            return int(exc.code), str(exc.headers.get("Content-Range", ""))
+
+    def _verify_shared_entry(self) -> dict[str, Any]:
+        home_status, _ = self._shared_entry_request("/smartscan/")
+        static_status, _ = self._shared_entry_request("/smartscan/app.js")
+        api_status, _ = self._shared_entry_request("/smartscan/api/health")
+        range_status, content_range = self._shared_entry_request(
+            "/smartscan/app.js", range_request=True
+        )
+        _require(home_status == 200, "shared_entry_home_failed")
+        _require(static_status == 200, "shared_entry_static_failed")
+        _require(api_status == 200, "shared_entry_api_failed")
+        _require(
+            range_status == 206 and content_range.startswith("bytes 0-0/"),
+            "shared_entry_range_failed",
+        )
+        evidence = {
+            "api_prefix_status": api_status,
+            "home_status": home_status,
+            "range_status": range_status,
+            "range_supported": True,
+            "static_status": static_status,
+            "secrets_included": False,
+        }
+        _atomic_json(self.paths.shared_entry_evidence, evidence)
+        self._record("shared_entry_verified", evidence)
+        return evidence
+
+    def _verify_basic_uat_evidence(self) -> dict[str, Any]:
+        evidence = _load_strict_json(
+            self.paths.basic_uat_evidence,
+            policy=FixedFilePolicy.UPLOADED_RELEASE_DEPLOY_0600,
+            expected_deploy_uid=self.deploy_uid,
+        )
+        expected_root_keys = {
+            "schema_version",
+            "kind",
+            "evidence_id",
+            "performed_at",
+            "reviewed_by",
+            "release_id",
+            "active_release_sha256",
+            "shared_entry_evidence_sha256",
+            "ocr_smoke_evidence_sha256",
+            "checks",
+            "artifact_digests",
+            "http_exclusions",
+        }
+        _require(set(evidence) == expected_root_keys, "basic_uat_evidence_fields_invalid")
+        _require(evidence.get("schema_version") == 1, "basic_uat_evidence_schema_invalid")
+        _require(
+            evidence.get("kind") == "smartscan-basic-uat-manual-attestation",
+            "basic_uat_evidence_kind_invalid",
+        )
+        _require(
+            re.fullmatch(
+                r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                str(evidence.get("evidence_id", "")),
+            )
+            is not None,
+            "basic_uat_evidence_id_invalid",
+        )
+        try:
+            performed_at = datetime.fromisoformat(str(evidence.get("performed_at", "")))
+        except ValueError as exc:
+            raise ControllerError("basic_uat_evidence_time_invalid") from exc
+        now = datetime.now(UTC)
+        _require(
+            performed_at.tzinfo is not None
+            and performed_at <= now.replace(microsecond=999999)
+            and (now - performed_at.astimezone(UTC)).total_seconds() <= 7 * 24 * 3600,
+            "basic_uat_evidence_time_invalid",
+        )
+        reviewer = evidence.get("reviewed_by")
+        _require(
+            isinstance(reviewer, str)
+            and 1 <= len(reviewer) <= 64
+            and re.fullmatch(r"[A-Za-z0-9._@-]+", reviewer) is not None,
+            "basic_uat_reviewer_invalid",
+        )
+        release = _load_json(
+            self.paths.installed_release,
+            policy=FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+            expected_root_uid=self.root_uid,
+        )
+        _require(
+            evidence.get("release_id") == release.get("release_id"), "basic_uat_release_invalid"
+        )
+        bindings = {
+            "active_release_sha256": _sha256(self.paths.installed_release),
+            "shared_entry_evidence_sha256": _sha256(self.paths.shared_entry_evidence),
+            "ocr_smoke_evidence_sha256": _sha256(self.paths.ocr_smoke_evidence),
+        }
+        _require(
+            all(evidence.get(key) == value for key, value in bindings.items()),
+            "basic_uat_evidence_binding_invalid",
+        )
+        expected_checks = {
+            "login",
+            "project_created",
+            "upload_completed",
+            "cpu_processing_completed",
+            "ocr_nonempty",
+            "preview",
+            "jpg_export",
+            "pdf_export",
+            "range_download",
+        }
+        checks = evidence.get("checks")
+        _require(
+            isinstance(checks, dict)
+            and set(checks) == expected_checks
+            and all(value is True for value in checks.values()),
+            "basic_uat_checks_incomplete",
+        )
+        expected_artifacts = {
+            "project_reference",
+            "upload_source",
+            "ocr_result",
+            "jpg_export",
+            "pdf_export",
+            "range_response",
+        }
+        artifacts = evidence.get("artifact_digests")
+        _require(
+            isinstance(artifacts, dict)
+            and set(artifacts) == expected_artifacts
+            and all(SHA256.fullmatch(str(value)) is not None for value in artifacts.values()),
+            "basic_uat_artifact_digests_invalid",
+        )
+        exclusions = evidence.get("http_exclusions")
+        expected_exclusions = {
+            "realtime_camera_verified": False,
+            "wecom_verified": False,
+            "formal_mobile_network_security_verified": False,
+        }
+        _require(exclusions == expected_exclusions, "basic_uat_http_scope_invalid")
+        receipt = {
+            "active_release_sha256": bindings["active_release_sha256"],
+            "artifact_digest_count": len(artifacts),
+            "check_count": len(checks),
+            "evidence_sha256": _sha256(self.paths.basic_uat_evidence),
+            "evidence_id": evidence["evidence_id"],
+            "http_scope_limited": True,
+            "ocr_smoke_evidence_sha256": bindings["ocr_smoke_evidence_sha256"],
+            "release_id": evidence["release_id"],
+            "reviewed_by_sha256": hashlib.sha256(reviewer.encode()).hexdigest(),
+            "shared_entry_evidence_sha256": bindings["shared_entry_evidence_sha256"],
+            "secrets_included": False,
+        }
+        _atomic_json(self.paths.basic_uat_receipt, receipt)
+        return receipt
+
     def verify_uat(self) -> dict[str, Any]:
-        self._require_steps("nginx_activated")
-        with urllib.request.urlopen("http://127.0.0.1:8077/smartscan/", timeout=10) as response:
-            _require(response.status < 500, "shared_entry_failed")
-        return self._record("basic_uat_verified")
+        self._require_steps("nginx_activated", "ocr_smoke_verified")
+        if not self._completed("shared_entry_verified"):
+            self._verify_shared_entry()
+        if not self.paths.basic_uat_evidence.exists():
+            return {
+                "status": "waiting_confirmation",
+                "next_required": "basic_uat_evidence",
+                "shared_entry_verified": True,
+                "secrets_included": False,
+            }
+        receipt = self._verify_basic_uat_evidence()
+        return self._record("basic_uat_verified", receipt)
 
     def stop_core(self) -> dict[str, Any]:
         _require(not self._completed("nginx_activated"), "shared_nginx_already_activated")
@@ -2486,7 +2893,9 @@ class Controller:
         completed = state.get("completed", [])
         _require(isinstance(completed, list), "state_completed_invalid")
         state["completed"] = [
-            item for item in completed if item not in {"core_started", "core_verified"}
+            item
+            for item in completed
+            if item not in {"core_started", "core_verified", "ocr_smoke_verified"}
         ]
         recorded_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         state["core_stop_checkpoint"] = {
@@ -2662,6 +3071,8 @@ class Controller:
         ):
             if not self._completed(name):
                 action()
+        if not self._completed("ocr_smoke_verified"):
+            self.verify_core()
         return {"status": "passed", "next_required": "stage-nginx", "secrets_included": False}
 
     def execute(self, command: str) -> dict[str, Any]:

@@ -934,3 +934,13 @@
 - 现场证据：无sudo审计证明服务器仍安装OPS-001N时代Compose，尚无publish网络或固定候选上传入口。首次下载因Actions上传通用`changed-image`名称、下载器仍按服务名查询而失败关闭；没有错误制品落盘或服务器写入。
 - 决策：下载器不得使用“最新成功运行”作为充分身份，必须先读取小型发布映射Artifact并逐字匹配已接受清单SHA-256和release ID，再下载变化服务归档。仓库外`publish-network.json`必须由固定路径、严格schema、私有IPv4 `/28`、首个可用网关、既有三网不重叠、理论出站风险确认和变更/验证/回滚记录共同约束，并与归档和映射一样使用`.part`、摘要复核和原子改名交付。
 - 配置边界：publish CIDR不写入`deploy.env`、`runtime.env`或`shared-host-allocation.json`，不轮换任何Secret，也不改变data/edge/egress。控制器在`accept-release`只验证候选及仓库外网络确认，后续`resume-basic-uat`再次比较现场Docker IPAM、路由、策略路由和接口，无冲突时才创建固定publish网络并写root证据。
+
+## D-122：核心健康、真实OCR、共享入口与基础UAT采用四层独立证据
+
+- 日期：2026-11-30
+- 状态：已决定；仓库实现和CI验证中，服务器尚未执行新门禁
+- 现场事实：OPS-001P1替代Web发布已经完成服务器恢复，`core_started/core_verified`均通过。该历史真实证明PostgreSQL、API、双CPU Worker、Web、loopback-proxy、Worker心跳、资源、四网和18082正常，但既有控制器没有在目标服务器执行一次固定真实OCR推理；不能删除历史，也不能把CI真实OCR冒充服务器证据。
+- OCR决策：新增独立`ocr_smoke_verified`。既有`verify-core`在已有`core_verified`时只以活动Worker不可变Tag运行固定合成PNG、生产`PaddleOcrEngine`和`PP-OCRv6-small-v1`；容器固定无网络、只读根、零capability、无env-file/Secret、不连接业务服务，模型只读挂载且资源有界。结果必须非空并命中规范化后的`SMARTSCAN`与`2026`，只保存摘要、模型版本、行数、置信度范围和耗时。失败不推进新状态，也不修改既有`core_verified`。
+- 顺序：正常门禁改为`core_verified → ocr_smoke_verified → nginx_staged`。`stage-nginx`在缺少独立OCR门禁时失败关闭；`stop-core`后运行时OCR证据随核心状态失效，恢复后重新验证。不新增执行器或sudoers命令。
+- UAT语义：共享Nginx激活后的首页、API前缀、静态资源和Range自动检查只记录`shared_entry_verified`。`basic_uat_verified`必须另有七天内的人工确认，逐项覆盖登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF及Range，并绑定活动发布、共享入口和OCR冒烟证据摘要；首页200绝不自动完成基础UAT。
+- 安全边界：AI和控制器不读取或验证管理员密码。人工证据只保存脱敏引用摘要，接受后生成root拥有的摘要回执；HTTP入口必须把实时相机、企业微信和正式移动网络安全明确标记为未验证。OPS-001只有完整`basic_uat_verified`通过后才能完成。
