@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {fileMimeType, uploadResumable, uploadResumeKey} from "../resumable-upload.js";
+import {
+  fileMimeType,
+  secureRandomUuid,
+  sha256Blob,
+  sha256Bytes,
+  uploadResumable,
+  uploadResumeKey,
+} from "../resumable-upload.js";
 
 class MemoryStorage {
   constructor() { this.values = new Map(); }
@@ -20,6 +27,119 @@ function fakeFile(contents = "abcdefghij", name = "page.jpg", type = "image/jpeg
 }
 
 const hashBlob = async blob => `hash-${blob.size}`;
+
+test("HTTP IP环境缺少randomUUID时使用安全随机字节生成UUIDv4", () => {
+  const cryptoWithoutRandomUuid = {
+    getRandomValues(bytes) {
+      bytes.set(Array.from({length: bytes.length}, (_, index) => index));
+      return bytes;
+    },
+  };
+  assert.equal(
+    secureRandomUuid(cryptoWithoutRandomUuid),
+    "00010203-0405-4607-8809-0a0b0c0d0e0f",
+  );
+  assert.throws(() => secureRandomUuid({}), /secure_random_unavailable/);
+});
+
+test("HTTP IP环境缺少SubtleCrypto时仍计算标准SHA-256", async () => {
+  assert.equal(
+    sha256Bytes(new TextEncoder().encode("abc")),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  );
+  assert.equal(
+    await sha256Blob(new Blob(["abc"]), {getRandomValues() {}}),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  );
+  assert.equal(
+    sha256Bytes(new Uint8Array(1_000_000).fill(0x61)),
+    "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0",
+  );
+});
+
+test("原生Web Crypto可用时仍优先使用原生随机数和摘要", async () => {
+  let digestCalls = 0;
+  const cryptoImpl = {
+    randomUUID: () => "11111111-2222-4333-8444-555555555555",
+    subtle: {
+      async digest(algorithm, buffer) {
+        digestCalls += 1;
+        assert.equal(algorithm, "SHA-256");
+        assert.equal(new TextDecoder().decode(buffer), "native");
+        return new Uint8Array(32).fill(0xab).buffer;
+      },
+    },
+  };
+  assert.equal(secureRandomUuid(cryptoImpl), "11111111-2222-4333-8444-555555555555");
+  assert.equal(await sha256Blob(new Blob(["native"]), cryptoImpl), "ab".repeat(32));
+  assert.equal(digestCalls, 1);
+});
+
+test("HTTP IP兼容路径完成项目、哈希、分片和页面创建", async () => {
+  const storage = new MemoryStorage();
+  const file = fakeFile("browser-http-upload");
+  const calls = [];
+  let randomSeed = 0;
+  const cryptoImpl = {
+    getRandomValues(bytes) {
+      bytes.fill(randomSeed);
+      randomSeed += 1;
+      return bytes;
+    },
+  };
+  const request = async (path, options) => {
+    calls.push({path, body: options?.body});
+    if (path === "/v1/projects") return {id: "project-http"};
+    if (path === "/v1/uploads") {
+      const body = JSON.parse(options.body);
+      assert.equal(body.sha256, "68ae6a7126b1f19ace8bbe8d83abccac2f55e96a5374ea0a6cda30c53f6c7bf5");
+      assert.match(body.idempotency_key, /^[0-9a-f]{32}$/);
+      return {id: "upload-http", status: "pending", chunk_size: 64, total_chunks: 1, received_chunks: []};
+    }
+    if (path === "/v1/uploads/upload-http/chunks/0") return {chunk_index: 0};
+    if (path === "/v1/uploads/upload-http/complete") return {id: "page-http"};
+    throw new Error(`unexpected request: ${path}`);
+  };
+
+  assert.deepEqual(await uploadResumable({
+    file,
+    title: "HTTP IP上传",
+    mode: "document",
+    request,
+    storage,
+    cryptoImpl,
+  }), {id: "page-http"});
+  assert.deepEqual(calls.map(call => call.path), [
+    "/v1/projects",
+    "/v1/uploads",
+    "/v1/uploads/upload-http/chunks/0",
+    "/v1/uploads/upload-http/complete",
+  ]);
+});
+
+test("本地加密前置条件失败时不创建空项目", async () => {
+  const requests = [];
+  await assert.rejects(uploadResumable({
+    file: fakeFile("no-secure-random"),
+    title: "不得留下空项目",
+    mode: "document",
+    request: async path => requests.push(path),
+    storage: new MemoryStorage(),
+    cryptoImpl: {},
+  }), /secure_random_unavailable/);
+  assert.deepEqual(requests, []);
+
+  await assert.rejects(uploadResumable({
+    file: fakeFile("hash-failure"),
+    title: "哈希失败也不建项目",
+    mode: "document",
+    request: async path => requests.push(path),
+    storage: new MemoryStorage(),
+    randomUUID: () => "11111111-2222-4333-8444-555555555555",
+    hashBlob: async () => { throw new Error("hash_failed"); },
+  }), /hash_failed/);
+  assert.deepEqual(requests, []);
+});
 
 test("断网重试沿用项目与幂等键且不重传已确认分片", async () => {
   const storage = new MemoryStorage();
