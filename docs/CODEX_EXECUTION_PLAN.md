@@ -208,7 +208,7 @@ M8 门禁：所有 Provider 关闭或故障时不影响扫描、净化、扫书�
 | `OPS-001R` H5 HTTP上传加密兼容修复 | 候选已接受，部署准备完成 | OPS-001Q、基础UAT上传失败证据 | HTTP IP安全UUIDv4与本地SHA-256兼容路径、新Web固定digest、离线归档、零Critical/零可修复High及双Docker闭环均通过；按需运行`46563038379`的固定制品已校验并上传，尚未导入或激活 |
 | `OPS-001R2` 已验证共享入口上的Web普通增量续接 | 已完成 | OPS-001R、`shared_entry_verified`现场断点 | PR #131已合并；允许已完成核心与共享入口验证的单Web候选受控热更新，成功后只使发布绑定的共享入口/基础UAT证据失效并停在`verify-uat` |
 | `OPS-001R3` 增量发布归档谱系解析 | 完成 | OPS-001R2、历史Worker/Web增量归档 | PR #132已合并；控制器按`base_release_id`和清单SHA-256有限追溯归档来源，兼容初始根目录布局并拒绝路径穿越、循环、摘要和镜像漂移。目标服务器已升级、接受并激活HTTP上传兼容Web，随后重新通过`shared_entry_verified` |
-| `OPS-001R4` Web只读文件权限兼容修复 | 进行中 | OPS-001R3、人工UAT的X-Accel 403证据 | 上传链路和业务文件均成功；主Web worker因`101:101`无法穿过`10001:10001 0750`数据根而在预览时返回403。以固定只读组GID 10001修复主Web读取，保留loopback-proxy隔离，并用真实权限完成X-Accel/Range门禁 |
+| `OPS-001R4` Web只读文件权限兼容修复 | 候选验证中 | OPS-001R3、人工UAT的X-Accel 403证据 | PR #134已合并固定只读组修复；主Web worker改为`101:10001`，loopback-proxy仍为`101:101`且无数据挂载。新六镜像候选只替换Web，等待离线归档、双Docker、X-Accel/Range和漏洞门禁全部通过后提交用户接受 |
 | `OPS-001` 共享主机验收栈 | 等待人工验收 | GOV-005, OPS-000, OPS-001A, OPS-001B, OPS-001C, OPS-001D, OPS-001E, OPS-001F, OPS-001G, OPS-001I, OPS-001J, OPS-001K, OPS-001L, OPS-001M, OPS-001N, OPS-001O, OPS-001P, OPS-001P1, OPS-001P2, OPS-001Q, OPS-001R, OPS-001R2, OPS-001R3, OPS-001R4, OPS-REG-003B, OCR-002, M3 | loop、OCR模型、配置、四网、六镜像、身份、所有权、PostgreSQL、迁移`20261022_0024`、核心服务、18082、真实OCR和共享入口均已通过，AI关闭。人工上传已成功生成页面和文件，但预览暴露主Web只读目录遍历权限缺口；OPS-001R4修复部署并复验前不得记录`basic_uat_verified` |
 | `OPS-002A` 内网/VPN HTTPS 入口 | 未开始 | OPS-001 基础 UAT 通过 | 基础 HTTP UAT 通过后再配置内部域名和可信 HTTPS；用于 `getUserMedia` 实时相机、企业微信和正式移动端安全验收。不占用主机80/443，不覆盖共享 Nginx 全局配置 |
 | `OPS-002B` 公网或零信任入口 | 阻塞 | OPS-002A、公司公网访问决策 | 后续非 VPN 移动使用独立立项；即使开放产品入口，也不重新暴露 AI 媒体下载路由 |

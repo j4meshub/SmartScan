@@ -116,7 +116,7 @@ def test_incremental_release_chain_validates_current_base_against_previous_relea
     assert offline.BASE_WEB_ARCHIVE_SIZE == 29_255_680
     assert (
         offline.BASE_WEB_ARCHIVE_SHA256
-        == "5fd39852173415fe2e623b093fe3a0a30072cb53ea24234751ddf9a07a136a36"
+        == "0349391f06e9d6441bb6129cef5a42caed3a71dfbc562c88e3d78f60488b9448"
     )
 
 
@@ -552,7 +552,7 @@ def test_publish_network_contract_and_upload_set_are_fixed(tmp_path: Path) -> No
     assert offline._validate_publish_network(path) == value
     release = offline.load_release()
     assert offline._upload_names(release) == [
-        "smartscan-web-ef4c01c0f97e-linux-amd64.docker.tar",
+        "smartscan-web-556a320a41b5-linux-amd64.docker.tar",
         "release-map.json",
         "release-manifest.json",
         "publish-network.json",
