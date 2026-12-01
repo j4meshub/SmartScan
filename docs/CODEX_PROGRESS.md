@@ -8,12 +8,12 @@
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
 | 当前工作包 | `OPS-001R` H5 HTTP上传加密兼容修复 |
-| 工作包状态 | PR #129已通过全部CI并合并；主线Web供应链通过，正在验证只替换Web的离线候选，尚未接受或部署 |
+| 工作包状态 | PR #129修复已合并；PR #130固定Web离线候选全部门禁通过，等待合并和用户明确接受，尚未部署 |
 | 当前分支 | `codex/ops-001r-web-release` |
 | 最后验证基线 | 现场`shared_entry_verified`已通过；用户可登录并创建项目，但HTTP IP浏览器缺少`crypto.randomUUID`导致上传在创建上传会话前暂停，项目内没有页面。`basic_uat_verified`未写入 |
 | 工作包提交 | `e0e7db4`（PR #129合并提交） |
-| PR | `#129`已合并；固定制品候选PR准备中 |
-| 下一工作包 | 完成新Web离线归档和双Docker闭环，向用户提交固定候选；明确接受后受控增量部署，再从上传步骤继续基础UAT |
+| PR | `#129`已合并；`#130`全部适用CI通过，待最终合并 |
+| 下一工作包 | 合并PR #130并向用户提交固定候选；明确接受后受控增量部署，再从上传步骤继续基础UAT |
 
 ## 当前工作包进展
 
@@ -24,6 +24,7 @@
 - 新候选清单`uat-2026-12-01-http-upload-fix.json`只替换Web，继续复用现有PostgreSQL、API、Worker、AI Gateway和Ops固定digest与归档；清单LF字节SHA-256为`4c9da64028a0ab2a006e980739db08ec6b9160710f22761f2ea8251f8945a390`。离线归档大小、摘要和双Docker闭环仍由本分支CI生成，用户明确接受前不得下载到服务器、导入或激活。
 - PR #130首轮离线门禁失败关闭：Windows checkout把未声明属性的新旧发布JSON转为CRLF，固定基线摘要因此拒绝；Linux归档作业则证明连续Web增量缺少当前活动Web归档的固定基线证据。修复将全部`deploy/releases/*.json`强制为LF，并逐字固定已接受活动Web归档的`29,255,680`字节和SHA-256 `5fd398…6a36`；没有改写清单摘要、放宽归档校验或切换来源。
 - PR #130第二轮已通过Windows/Ubuntu清单与控制器测试并成功生成候选和基线归档；Docker闭环在CI辅助脚本仍硬编码前一代Worker/Web目录处失败关闭。辅助脚本现改为只从审核清单链解析候选与直接基线release ID，不再绑定某次发布目录；这只修复CI装配，不改变归档、控制器或服务器发布协议。
+- PR #130第三轮全部适用门禁通过。新Web的`linux/amd64` manifest为`sha256:be06a2d4…9743`，Config/运行时image ID为`sha256:bbc9e0ea…a3db`，包含13个压缩Layer和13个RootFS diff ID；离线归档`smartscan-web-ef4c01c0f97e-linux-amd64.docker.tar`为`29,255,680`字节、SHA-256 `0349391f…9448`，六归档总计`993,290,240`字节。Docker 29/containerd和传统隔离daemon均完成混合发布、真实OCR、18082、非回环拒绝、AI关闭及无Registry闭环；两类归档漏洞扫描均通过。
 - 该修复会改变Web镜像，必须按已冻结的普通增量发布协议形成新固定digest、离线归档和只替换Web的六镜像清单；现有服务器、数据库、网络、Nginx和活动发布在用户接受新候选前保持不变。
 - 本地验证：H5 Node单元测试`53 passed`，Playwright Chromium子路径与工作区E2E `10 passed`，UAT治理/变更方案专项`8 passed`，Ruff检查与195个Python文件格式检查通过；独立空SQLite完整升级至`20261022_0024`后迁移漂移为零。全量Python首次为`705 passed, 45 skipped`，唯一失败是Windows临时目录上既有Nginx回滚测试的原子替换偶发`PermissionError`，该用例独立重跑通过；PR #129的Linux、多平台与供应链门禁最终全部通过。
 - OPS-001Q开发开始时，目标服务器已完成固定合成PNG的真实OCR冒烟并推进到`ocr_smoke_verified`，随后`stage-nginx`成功且固定snippet暂存件通过权限和摘要检查；当时活动8077配置尚未修改。该历史断点已由本节首条记录的后续激活结果取代。
