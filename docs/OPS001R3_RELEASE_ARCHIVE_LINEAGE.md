@@ -20,3 +20,7 @@ release ID只允许固定SmartScan日期格式；上传目录必须为部署用�
 ## 部署边界
 
 本修复只更新`smartscan-uatctl`和`smartscan_uatctl.py`。Compose、validators、sudoers、四张网络、数据库、迁移、Nginx模板和候选制品不变。升级后从原安全断点重新执行一次`accept-release`；成功后再由既有`resume-basic-uat`和`verify-uat`完成Web激活及共享入口复验。
+
+## 验证结论
+
+PR #132的最终夹具按目标服务器真实布局构造活动Web基线、初始发布、Worker增量和当前候选四层证据。控制器在Docker 29/containerd与独立无网络传统daemon中均完成六镜像导入、身份校验、数据库、迁移、核心服务、增量Web激活及入口断点验证；提交`91d05105`的20项GitHub检查全部通过。早期权限、夹具和导入路径失败均保留为门禁改进证据，没有通过放宽摘要或复制历史归档绕过。
