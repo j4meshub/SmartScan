@@ -120,6 +120,14 @@ def test_incremental_release_chain_validates_current_base_against_previous_relea
     )
 
 
+def test_incremental_docker_checkpoint_uses_current_manifest_chain() -> None:
+    script = (offline.ROOT / "tools" / "ci_verify_uatctl_checkpoint.py").read_text(encoding="utf-8")
+    assert "CANDIDATE_RELEASE = offline.load_release()" in script
+    assert "BASE_RELEASE = offline.load_release(offline.BASE_RELEASE_MANIFEST)" in script
+    assert "smartscan-uat-2026-11-30-web-security-fix" not in script
+    assert "smartscan-uat-2026-11-26-worker-fix" not in script
+
+
 def test_release_rejects_tag_wrong_platform_and_path_injection(tmp_path: Path) -> None:
     document = _release_document()
     document["approval_status"] = "历史契约测试副本"
