@@ -92,17 +92,19 @@ OPS-001P1进一步收紧该语义：只有全部核心服务确认停止、Postg
 
 因此等待修复候选期间建议停止当前已达到PID/内存上限且无法提供18082的旧核心，但执行仍需用户单独授权；OPS-001P仓库阶段不连接或修改服务器。
 
-## OPS-001Q Nginx激活闭环控制器升级资产
+## OPS-001Q/OPS-001R2 控制器升级资产
 
-OPS-001P2控制器已安装并完成`ocr_smoke_verified/nginx_staged`。OPS-001Q不改变Compose、镜像、发布映射、validators、sudoers或共享Nginx模板，只升级包装器与Python控制器，增加确定性激活资产和入口失败固定回滚。下列摘要按仓库LF规范字节计算，最终安装必须从合并后的main Git对象导出：
+OPS-001Q已完成确定性Nginx激活和入口失败固定回滚。OPS-001R2修复冻结协议中的最后一个续接缺口：当活动状态已经达到`core_verified/nginx_activated/shared_entry_verified`时，允许只替换Web的已接受候选通过现有`accept-release/resume-basic-uat`热更新；成功后保留核心与Nginx激活状态，仅使绑定旧Web字节的`shared_entry_verified/basic_uat_verified`失效，并要求重新执行`verify-uat`。候选、归档、数据库、Compose、validators、sudoers和Nginx模板均不因此改变。
+
+下列摘要按仓库LF规范字节计算，最终安装必须从合并后的main Git对象导出：
 
 | 资产 | SHA-256 |
 |---|---|
-| `deploy/ops/smartscan-uatctl` | `af7a1269d1a9964955f095297562d7de9e10cee713675acfb7aab34b2896f680` |
-| `deploy/ops/smartscan_uatctl.py` | `c9d0d3ad90fde90429a1aa2b749cb3b8bcf53c5efe23ec0f4ab992b7f9fd0eb0` |
+| `deploy/ops/smartscan-uatctl` | `4817ed8175a4f61552bec074956a5879cd3851c06687811fe93d45cf4c0aabaf` |
+| `deploy/ops/smartscan_uatctl.py` | `26b1c9ef7a499469ffbf7c0b01f3042b8d915e295c7c37ea0730dc3b0447c3e0` |
 | `deploy/compose/docker-compose.uat.yml` | `01b5970c309074a19e5722c8ce2ae2a1a646b69cea6777b29140121cb1d76b37` |
 | `deploy/ops/smartscan_uat_validators.py`（不变） | `27916a63ea05c9fb149255b5ee63edc1bd43b1f4e26ec347266eef6026e0467b` |
 | `deploy/sudoers/smartscan-uatctl`（不变） | `081caf34e05798cc556e495728b6b88ce3b2318a3990ca4351d347a2ffcefef3` |
 | `deploy/nginx/shared-8077-smartscan-location.conf.template`（不变） | `500aee2ae34f6a14e658823588899647ece628b97fb65554132eef95e741d227` |
 
-普通发布不再安装上述控制器资产。用户接受候选摘要后，AI只使用固定工具上传`candidate-release.json`、候选目录中的`release-map.json`、单服务归档及仓库外`publish-network.json`，再按既有状态机继续。
+OPS-001R2人工升级完成后，普通发布不再安装上述控制器资产。用户接受候选摘要后，AI只使用固定工具上传`candidate-release.json`、候选目录中的`release-map.json`、单服务归档及仓库外`publish-network.json`，再按既有状态机继续。

@@ -7,16 +7,19 @@
 | 项目 | 当前值 |
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
-| 当前工作包 | `OPS-001R` H5 HTTP上传加密兼容修复 |
-| 工作包状态 | PR #129修复已合并；PR #130固定Web离线候选全部门禁通过，等待合并和用户明确接受，尚未部署 |
-| 当前分支 | `codex/ops-001r-web-release` |
+| 当前工作包 | `OPS-001R2` 已验证共享入口上的Web普通增量续接 |
+| 工作包状态 | OPS-001R候选已接受；按需运行`46563038379`成功，固定Web归档、映射、清单及publish确认已上传但未导入/激活；PR #131控制器续接修复等待CI |
+| 当前分支 | `codex/ops-001r2-live-web-release` |
 | 最后验证基线 | 现场`shared_entry_verified`已通过；用户可登录并创建项目，但HTTP IP浏览器缺少`crypto.randomUUID`导致上传在创建上传会话前暂停，项目内没有页面。`basic_uat_verified`未写入 |
-| 工作包提交 | `e0e7db4`（PR #129合并提交） |
-| PR | `#129`已合并；`#130`全部适用CI通过，待最终合并 |
-| 下一工作包 | 合并PR #130并向用户提交固定候选；明确接受后受控增量部署，再从上传步骤继续基础UAT |
+| 工作包提交 | `7427ddf`（PR #130合并提交）；OPS-001R2待提交 |
+| PR | `#129`、`#130`已合并；`#131`等待CI |
+| 下一工作包 | OPS-001R2合并并人工升级两个控制器文件后，受控接受/激活固定Web并重新执行共享入口验证；随后由用户继续基础UAT |
 
 ## 当前工作包进展
 
+- 用户已接受Web源digest`ef4c01…cff89`、大小`29,255,680`字节且SHA-256为`034939…9448`的离线归档，以及LF SHA-256为`4c9da6…a390`的六镜像候选清单。按需Actions运行`46563038379`全部通过，仓库工具完成本机内容链复核并通过固定`.part`/摘要/原子改名协议上传Web归档、映射、清单及既有publish网络确认；服务器尚未导入或激活新Web。
+- 部署前只读检查确认现场仍为`core_verified/ocr_smoke_verified/nginx_activated/shared_entry_verified`，PostgreSQL、API、双Worker、主Web和loopback-proxy健康，18082与共享8077均返回200，四张SmartScan网络端点符合既定拓扑。现有控制器组合约束导致该成熟断点无法接受普通Web发布：`accept-release`只接受未验证核心或安全停机，`stop-core`又正确拒绝已激活共享Nginx。OPS-001R2在不放宽内容门禁的前提下增加`live_verified`断点，成功热更新后保留核心和Nginx状态，仅使旧Web绑定的共享入口/基础UAT证据失效并要求`verify-uat`重验。
+- OPS-001R2本地门禁：专项控制器/离线/validators共97项通过；全量Python为711通过、45项环境相关跳过，覆盖率87.74%；H5 53项单元和10项Chromium E2E通过；独立临时数据库从空库升级至`20261022_0024`后迁移漂移检查通过。本机未安装Docker CLI，Compose与真实Docker闭环不冒充本地通过，等待GitHub Linux CI执行。
 - OPS-001Q已通过固定状态机完成`nginx_activated`和`shared_entry_verified`：`/smartscan`为308、H5/静态资源/API/Range均通过，既有8077路由未被覆盖，18082继续只监听回环，核心服务保持健康。该自动入口证据没有写入`basic_uat_verified`。
 - 首次人工基础UAT中，用户成功登录并新建项目；选择图片上传时界面返回`globalThis.crypto.randomUUID is not a function`。调用顺序证明项目已创建，但幂等键尚未生成、上传会话和页面均未创建，所以项目为空；这不是文件丢失或Worker处理失败，也不能记录为上传通过。
 - OPS-001R保留原生Web Crypto优先路径；HTTP IP环境缺少`randomUUID`时只使用`getRandomValues`生成带正确版本/变体位的UUIDv4，缺少`subtle.digest`时使用本地SHA-256。随机数和文件摘要现在先于项目创建完成，任一本地前置条件失败都不会再留下空项目。标准`abc`和百万字节向量、原生优先、完整项目→上传→分片→完成链路均已加入测试；不存在`Math.random`或跳过文件/分片摘要的降级。

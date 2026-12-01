@@ -1313,9 +1313,18 @@ class Controller:
                     and checkpoint.get("resume_required") == "core_started"
                     and not self._completed("core_started")
                 )
+                live_verified_checkpoint = (
+                    self._completed("core_started")
+                    and self._completed("core_verified")
+                    and (
+                        not self._completed("nginx_activated")
+                        or self._completed("shared_entry_verified")
+                    )
+                )
                 _require(
                     (self._completed("core_started") and not self._completed("core_verified"))
-                    or stopped_checkpoint,
+                    or stopped_checkpoint
+                    or live_verified_checkpoint,
                     "web_update_checkpoint_invalid",
                 )
             state["pending_release_update"] = {
@@ -1326,6 +1335,13 @@ class Controller:
                     self.paths.upload_root / release["release_id"] / "release-map.json"
                 ),
                 "changed_services": changed_services,
+                "checkpoint": (
+                    "live_verified"
+                    if changed_services == ["web"] and live_verified_checkpoint
+                    else "stopped"
+                    if changed_services == ["web"] and stopped_checkpoint
+                    else "pre_core_verified"
+                ),
                 "secrets_included": False,
             }
             state["history"] = [
@@ -2006,6 +2022,27 @@ class Controller:
             "secrets_included": False,
         }
 
+    @staticmethod
+    def _invalidate_web_entry_evidence(state: dict[str, Any], recorded_at: str) -> None:
+        """Web字节变化后使入口和人工UAT证据失效，保留Nginx与核心状态。"""
+
+        invalidated = {"shared_entry_verified", "basic_uat_verified"}
+        completed = state.get("completed", [])
+        _require(isinstance(completed, list), "state_completed_invalid")
+        state["completed"] = [item for item in completed if item not in invalidated]
+        evidence = state.get("evidence")
+        if isinstance(evidence, dict):
+            for name in invalidated:
+                evidence.pop(name, None)
+        state["history"] = [
+            *state.get("history", []),
+            {
+                "step": "web_entry_evidence_invalidated",
+                "recorded_at": recorded_at,
+                "reason": "active_web_release_changed",
+            },
+        ][-100:]
+
     def _activate_pending_web_release(self) -> dict[str, Any]:
         """验证Web增量；运行中热切换，或在安全停机断点暂存后恢复。"""
 
@@ -2024,9 +2061,15 @@ class Controller:
             and checkpoint.get("resume_required") == "core_started"
             and not self._completed("core_started")
         )
+        live_verified_checkpoint = (
+            self._completed("core_started")
+            and self._completed("core_verified")
+            and (not self._completed("nginx_activated") or self._completed("shared_entry_verified"))
+        )
         _require(
             (self._completed("core_started") and not self._completed("core_verified"))
-            or stopped_checkpoint,
+            or stopped_checkpoint
+            or live_verified_checkpoint,
             "web_update_checkpoint_invalid",
         )
         candidate, mapping = self._candidate_release()
@@ -2153,16 +2196,16 @@ class Controller:
             )
             state = self._state()
             state["pending_release_update"]["status"] = "activated"
-            state["pending_release_update"]["activated_at"] = time.strftime(
-                "%Y-%m-%dT%H:%M:%SZ", time.gmtime()
-            )
+            activated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            state["pending_release_update"]["activated_at"] = activated_at
             state["history"] = [
                 *state.get("history", []),
                 {
                     "step": "incremental_web_release_activated",
-                    "recorded_at": state["pending_release_update"]["activated_at"],
+                    "recorded_at": activated_at,
                 },
             ][-100:]
+            self._invalidate_web_entry_evidence(state, activated_at)
             _atomic_json(self.paths.state_file, state)
         except (ControllerError, OSError, UnicodeError):
             for active, backup in backup_pairs:
@@ -3507,6 +3550,12 @@ class Controller:
                 action()
         if not self._completed("ocr_smoke_verified"):
             self.verify_core()
+        if self._completed("nginx_activated") and not self._completed("shared_entry_verified"):
+            return {
+                "status": "passed",
+                "next_required": "verify-uat",
+                "secrets_included": False,
+            }
         return {"status": "passed", "next_required": "stage-nginx", "secrets_included": False}
 
     def execute(self, command: str) -> dict[str, Any]:
