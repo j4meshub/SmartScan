@@ -97,6 +97,13 @@ def test_incremental_manifest_changes_only_web_and_pins_base_archives(tmp_path: 
     )
     candidate_images = {item["service"]: item for item in candidate["images"]}
     base_images = {item["service"]: item for item in base["images"]}
+    assert candidate_images["web"]["source"] == (
+        "ghcr.io/j4meshub/smartscan-web@sha256:"
+        "556a320a41b536d6c5b17faf22cd6c984ea23177d00eb24fff128e3736d47e75"
+    )
+    assert candidate_images["web"]["expected_revision"] == (
+        "d7d3e3444a0ff981b38e7570b540584a3cc3d99d"
+    )
     assert candidate_images["web"] != base_images["web"]
     for service in set(base_images) - {"web"}:
         assert candidate_images[service] == base_images[service]
