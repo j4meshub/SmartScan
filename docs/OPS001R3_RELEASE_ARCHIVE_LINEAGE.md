@@ -24,3 +24,7 @@ release ID只允许固定SmartScan日期格式；上传目录必须为部署用�
 ## 验证结论
 
 PR #132的最终夹具按目标服务器真实布局构造活动Web基线、初始发布、Worker增量和当前候选四层证据。控制器在Docker 29/containerd与独立无网络传统daemon中均完成六镜像导入、身份校验、数据库、迁移、核心服务、增量Web激活及入口断点验证；提交`91d05105`的20项GitHub检查全部通过。早期权限、夹具和导入路径失败均保留为门禁改进证据，没有通过放宽摘要或复制历史归档绕过。
+
+## 目标服务器结果
+
+PR #132合并为`1c934d87bb5a16275de36af0c81b665b2c64611e`后，共同使用人只安装了从该Git对象导出的两项控制器资产。固定HTTP上传兼容Web候选一次`accept-release`通过，一次`resume-basic-uat`完成受控激活并只使旧Web绑定的共享入口证据失效；随后一次`verify-uat`重新写入`shared_entry_verified`。数据库、迁移、OCR、核心和Nginx激活状态均未重置，最终只剩用户人工`basic_uat_verified`门禁。

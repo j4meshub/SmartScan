@@ -8,12 +8,12 @@
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
 | 当前工作包 | `OPS-001R3` 增量发布归档谱系解析 |
-| 工作包状态 | OPS-001R3仓库修复和PR #132全部20项检查已通过；服务器仍保持OPS-001R2安全断点，等待一次人工控制器升级后再重新接受候选 |
-| 当前分支 | `codex/ops-001r3-release-archive-lineage` |
-| 最后验证基线 | 现场`shared_entry_verified`已通过；用户可登录并创建项目，但HTTP IP浏览器缺少`crypto.randomUUID`导致上传在创建上传会话前暂停，项目内没有页面。`basic_uat_verified`未写入 |
-| 工作包提交 | `91d05105`（OPS-001R3 CI通过提交） |
-| PR | `#129`、`#130`、`#131`已合并；`#132`全部20项检查通过，等待合并和人工升级 |
-| 下一工作包 | 合并PR #132并暂存LF升级资产；共同使用人一次性升级控制器后，从未前进的安全断点重新登记固定Web，受控激活并重验共享入口；随后由用户继续基础UAT |
+| 工作包状态 | 完成：PR #132已合并，控制器已人工升级，固定Web候选已受控激活并重新通过共享入口验证 |
+| 当前分支 | `codex/ops-001r3-deployment-evidence` |
+| 最后验证基线 | 现场最终状态完整保留至`shared_entry_verified`，下一门禁为`basic_uat_verified`；HTTP上传兼容Web已激活，但上传、CPU处理、预览和导出仍须用户实际复验，不因自动入口200而记为通过 |
+| 工作包提交 | `1c934d87`（PR #132合并提交） |
+| PR | `#129`、`#130`、`#131`、`#132`已合并；本分支只记录脱敏部署证据 |
+| 下一工作包 | 用户硬刷新H5后继续基础UAT：上传、CPU处理、预览、JPG/PDF导出及Range下载；通过后再提交最小人工验收证据，不自动验收实时相机、企微或正式移动网络安全 |
 
 ## 当前工作包进展
 
@@ -22,8 +22,10 @@
 - OPS-001R3按固定`base_release_id`与`base_release_manifest_sha256`有限追溯发布谱系；每层清单仍要求部署用户0600单硬链接、目录0700且release ID受限，初始`1.0`清单只允许既有根目录兼容路径。路径穿越、循环、深度超限、摘要漂移、服务集合或镜像对象漂移均失败关闭；不复制、移动或放宽归档门禁。
 - OPS-001R3本地验证：控制器专项最终`73 passed, 8 skipped`；全量Python`715 passed, 45 skipped`且覆盖率`87.74%`；H5 `53 passed`、Chromium E2E `10 passed`；Ruff检查和201个Python文件格式检查通过。独立空SQLite完成全链升级至`20261022_0024`后迁移漂移为零。本机没有Docker CLI，Compose和双Docker运行时门禁由PR Linux CI执行，不冒充本地通过。
 - PR #132早期Linux CI依次暴露并保留三项覆盖改进证据：候选目录未模拟服务器`0700`权限、夹具未布置真实连续谱系、导入阶段仍使用根目录归档而不是已解析谱系归档。修复后根目录保持已激活Web基线，历史目录完整表达“初始平铺→Worker增量→Web增量→当前候选”；`docker load`与静态/runtime身份验证统一使用同一个按摘要解析的归档。提交`91d05105`的20项GitHub检查全部通过，包含Docker 29/containerd、独立无网络传统daemon、完整迁移前后状态机、供应链、Web、Android和iOS门禁。
+- PR #132已压缩合并为`1c934d87bb5a16275de36af0c81b665b2c64611e`。共同使用人只升级由该合并提交Git对象导出的包装器与Python控制器；安装摘要与仓库固定值一致，首条`status`完整保留原有状态。
+- 升级后固定候选`smartscan-uat-2026-12-01-http-upload-fix`一次`accept-release`通过；唯一一次`resume-basic-uat`完成谱系归档解析、Web受控激活并停在入口复验。一次`verify-uat`重新通过共享入口，最终状态完整包含`core_verified/ocr_smoke_verified/nginx_activated/shared_entry_verified`，下一项为`basic_uat_verified`。没有重复迁移、修改Nginx、启动AI或写入人工UAT结果。
 
-- 用户已接受Web源digest`ef4c01…cff89`、大小`29,255,680`字节且SHA-256为`034939…9448`的离线归档，以及LF SHA-256为`4c9da6…a390`的六镜像候选清单。按需Actions运行`46563038379`全部通过，仓库工具完成本机内容链复核并通过固定`.part`/摘要/原子改名协议上传Web归档、映射、清单及既有publish网络确认；服务器尚未导入或激活新Web。
+- 用户已接受Web源digest`ef4c01…cff89`、大小`29,255,680`字节且SHA-256为`034939…9448`的离线归档，以及LF SHA-256为`4c9da6…a390`的六镜像候选清单。按需Actions运行`46563038379`全部通过，仓库工具完成本机内容链复核并通过固定`.part`/摘要/原子改名协议上传Web归档、映射、清单及既有publish网络确认；该阶段服务器尚未导入或激活新Web，后续激活结果见本节OPS-001R3现场结论。
 - 部署前只读检查确认现场仍为`core_verified/ocr_smoke_verified/nginx_activated/shared_entry_verified`，PostgreSQL、API、双Worker、主Web和loopback-proxy健康，18082与共享8077均返回200，四张SmartScan网络端点符合既定拓扑。现有控制器组合约束导致该成熟断点无法接受普通Web发布：`accept-release`只接受未验证核心或安全停机，`stop-core`又正确拒绝已激活共享Nginx。OPS-001R2在不放宽内容门禁的前提下增加`live_verified`断点，成功热更新后保留核心和Nginx状态，仅使旧Web绑定的共享入口/基础UAT证据失效并要求`verify-uat`重验。
 - OPS-001R2本地门禁：专项控制器/离线/validators共97项通过；全量Python为711通过、45项环境相关跳过，覆盖率87.74%；H5 53项单元和10项Chromium E2E通过；独立临时数据库从空库升级至`20261022_0024`后迁移漂移检查通过。本机未安装Docker CLI，Compose与真实Docker闭环不冒充本地通过，等待GitHub Linux CI执行。
 - OPS-001Q已通过固定状态机完成`nginx_activated`和`shared_entry_verified`：`/smartscan`为308、H5/静态资源/API/Range均通过，既有8077路由未被覆盖，18082继续只监听回环，核心服务保持健康。该自动入口证据没有写入`basic_uat_verified`。
