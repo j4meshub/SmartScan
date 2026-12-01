@@ -25,6 +25,8 @@ CANDIDATE_RELEASE = offline.load_release()
 BASE_RELEASE = offline.load_release(offline.BASE_RELEASE_MANIFEST)
 CANDIDATE_ARCHIVES = offline.DOWNLOAD_ROOT / CANDIDATE_RELEASE.release_id
 BASE_ARCHIVES = offline.DOWNLOAD_ROOT / BASE_RELEASE.release_id
+INITIAL_RELEASE_MANIFEST = ROOT / "deploy/releases/uat-2026-11-24.json"
+WORKER_RELEASE_MANIFEST = ROOT / "deploy/releases/uat-2026-11-26-worker-fix.json"
 CI_VARIANT = "containerd29" if os.environ.get("SMARTSCAN_DOCKER29_CONTAINERD") == "1" else "legacy"
 ARCHIVES = Path(os.environ["RUNNER_TEMP"]) / f"smartscan-uat-incremental-upload-{CI_VARIANT}"
 CONFIG = Path("/etc/smartscan/uat")
@@ -86,28 +88,58 @@ def write_json(path: Path, value: object) -> None:
 
 
 def prepare_incremental_upload(deploy_uid: int) -> None:
-    """构造与服务器一致的旧发布平铺目录和新候选子目录。"""
+    """构造与服务器一致的初始平铺目录及连续增量发布谱系。"""
 
     assert not ARCHIVES.exists()
     ARCHIVES.mkdir(mode=0o700)
     os.chown(ARCHIVES, deploy_uid, deploy_uid)
+    initial = json.loads(INITIAL_RELEASE_MANIFEST.read_text(encoding="utf-8"))
+    worker_release = json.loads(WORKER_RELEASE_MANIFEST.read_text(encoding="utf-8"))
     base = json.loads((BASE_ARCHIVES / "release-manifest.json").read_text(encoding="utf-8"))
     candidate = json.loads(
         (CANDIDATE_ARCHIVES / "release-manifest.json").read_text(encoding="utf-8")
     )
+    shutil.copyfile(INITIAL_RELEASE_MANIFEST, ARCHIVES / "release-manifest.json")
+
+    worker_root = ARCHIVES / worker_release["release_id"]
+    worker_root.mkdir(mode=0o700)
+    os.chown(worker_root, deploy_uid, deploy_uid)
+    shutil.copyfile(WORKER_RELEASE_MANIFEST, worker_root / "release-manifest.json")
+    worker_image = next(item for item in worker_release["images"] if item["service"] == "worker")
+    shutil.copyfile(
+        CANDIDATE_ARCHIVES / worker_image["archive_name"],
+        worker_root / worker_image["archive_name"],
+    )
+
+    base_root = ARCHIVES / base["release_id"]
+    base_root.mkdir(mode=0o700)
+    os.chown(base_root, deploy_uid, deploy_uid)
     for name in ("release-manifest.json", "release-map.json"):
-        shutil.copyfile(BASE_ARCHIVES / name, ARCHIVES / name)
+        shutil.copyfile(BASE_ARCHIVES / name, base_root / name)
+    base_changed_service = base["changed_services"][0]
+    base_changed_image = next(
+        item for item in base["images"] if item["service"] == base_changed_service
+    )
+    shutil.copyfile(
+        BASE_ARCHIVES / base_changed_image["archive_name"],
+        base_root / base_changed_image["archive_name"],
+    )
+
     candidate_root = ARCHIVES / candidate["release_id"]
     candidate_root.mkdir(mode=0o700)
     os.chown(candidate_root, deploy_uid, deploy_uid)
     for name in ("release-manifest.json", "release-map.json"):
         shutil.copyfile(CANDIDATE_ARCHIVES / name, candidate_root / name)
-    base_images = {item["service"]: item for item in base["images"]}
+    initial_images = {item["service"]: item for item in initial["images"]}
     candidate_images = {item["service"]: item for item in candidate["images"]}
     changed_service = candidate["changed_services"][0]
-    for service, item in base_images.items():
-        source_root = BASE_ARCHIVES if service == changed_service else CANDIDATE_ARCHIVES
-        shutil.copyfile(source_root / item["archive_name"], ARCHIVES / item["archive_name"])
+    for service, item in initial_images.items():
+        if service not in {"worker", base_changed_service}:
+            current_item = candidate_images[service]
+            shutil.copyfile(
+                CANDIDATE_ARCHIVES / current_item["archive_name"],
+                ARCHIVES / item["archive_name"],
+            )
     changed_image = candidate_images[changed_service]
     shutil.copyfile(
         CANDIDATE_ARCHIVES / changed_image["archive_name"],
