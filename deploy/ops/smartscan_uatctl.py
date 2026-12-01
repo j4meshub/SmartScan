@@ -1735,6 +1735,7 @@ class Controller:
         identities: dict[str, Any] = {}
         for image in release["images"]:
             service, tag = image["service"], image["local_tag"]
+            archive = self._archive_path(release, image)
             current = self.runner.run(
                 ["/usr/bin/docker", "image", "inspect", "--format", "{{.Id}}", tag], check=False
             )
@@ -1744,12 +1745,10 @@ class Controller:
                         "/usr/bin/docker",
                         "load",
                         "--input",
-                        str(self.paths.upload_root / image["archive_name"]),
+                        str(archive),
                     ]
                 )
-            identity = self._inspect_runtime_image(
-                image, by_service[service], self._archive_path(release, image)
-            )
+            identity = self._inspect_runtime_image(image, by_service[service], archive)
             identities[service] = identity.evidence()
         return self._record("images_imported", {"runtime_identities": identities})
 

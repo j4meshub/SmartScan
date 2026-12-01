@@ -760,6 +760,43 @@ def test_containerd_runtime_descriptor_binds_archive_config_layers_and_existing_
     assert evidence["postgres"]["runtime_image_id"] == expected_digest
 
 
+def test_import_images_loads_digest_bound_lineage_archive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _paths(tmp_path)
+    runner = FakeRunner()
+    controller = uatctl.Controller(paths, runner, root_uid=TEST_UID, deploy_uid=TEST_UID)
+    image = {
+        "service": "worker",
+        "local_tag": "smartscan-uat-worker:sha256-9957b27924b0",
+        "archive_name": "smartscan-worker-9957b27924b0-linux-amd64.docker.tar",
+    }
+    record = {"service": "worker"}
+    archive = paths.upload_root / "smartscan-uat-2026-11-26-worker-fix" / image["archive_name"]
+
+    class FixedIdentity:
+        @staticmethod
+        def evidence() -> dict[str, str]:
+            return {"runtime_image_id": "sha256:fixed"}
+
+    monkeypatch.setattr(
+        controller,
+        "_fixed_release",
+        lambda: ({"images": [image]}, {"images": [record]}),
+    )
+    monkeypatch.setattr(controller, "_archive_path", lambda _release, _image: archive)
+    monkeypatch.setattr(
+        controller,
+        "_inspect_runtime_image",
+        lambda _image, _record, _archive: FixedIdentity(),
+    )
+    controller._record("release_accepted")
+
+    controller.import_images()
+
+    assert ["/usr/bin/docker", "load", "--input", str(archive)] in runner.calls
+
+
 def test_containerd_runtime_descriptor_mismatch_fails_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
