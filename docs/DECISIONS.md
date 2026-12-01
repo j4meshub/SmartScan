@@ -963,3 +963,13 @@
 - 主线证据：PR #129合并提交`e0e7db432009030568b78a6cefc5176dd49f2f7c`的全部CI和容器供应链通过；新Web源digest固定为`sha256:ef4c01c0f97e11f65ec6ea6576c15ee02799e6d65b9f769e032165e53b0cff89`，来源提交、SBOM、SLSA、全Critical和可修复High/Critical扫描均通过。该事实只允许形成候选，不构成用户接受或服务器部署授权。
 - 候选范围：LF字节SHA-256为`4c9da64028a0ab2a006e980739db08ec6b9160710f22761f2ea8251f8945a390`的`uat-2026-12-01-http-upload-fix.json`只替换Web；PostgreSQL、API、已修复Worker、AI Gateway和Ops继续逐字复用当前活动固定digest与归档。后续离线闭环不得借本次H5修复替换其他服务。
 - 离线证据：新Web固定`linux/amd64` manifest `sha256:be06a2d44388b72de72e082814a7153c8fb8b2310320e14a6bffdb9e4cf69743`、Config/运行时ID `sha256:bbc9e0ea93e9e210edd9eaeac84005c56c80b4f29e07e36b3f85a2614956a3db`及13组Layer/diff ID。归档固定为`29,255,680`字节、SHA-256 `0349391f06e9d6441bb6129cef5a42caed3a71dfbc562c88e3d78f60488b9448`；Docker 29/containerd与传统daemon、真实OCR、回环入口、AI关闭、无Registry和两类漏洞门禁全部通过。该证据仍不等于用户接受。
+
+## D-125：成熟共享入口上的普通Web发布采用受控热更新并重验入口
+
+- 日期：2026-12-01
+- 状态：已决定；控制器修复、CI和人工升级进行中
+- 接受与制品：用户明确接受D-124固定Web、离线归档和六镜像清单，并授权按计划准备和部署。按需运行`46563038379`全部通过；仓库工具完成本机复核及服务器固定目录上传。上传只改变部署用户候选文件，没有导入镜像、切换活动映射、修改数据库、网络、Nginx或Secret。
+- 集成缺陷：现场已完成`core_verified`、`ocr_smoke_verified`、`nginx_activated`和`shared_entry_verified`。原协议只允许“核心尚未验证”或“安全停机断点”的Web候选；`stop-core`又有意拒绝已激活共享Nginx。该组合使成熟UAT无法使用已承诺的普通增量入口。这是控制器状态机集成缺陷，不是服务器故障，也不能通过手工Docker、编辑状态或回滚Nginx绕过。
+- 决策：新增固定`live_verified`检查点。它只接受单Web候选，要求核心已验证；共享Nginx若已激活，还必须已有有效`shared_entry_verified`。控制器仍逐项验证归档、源digest、平台manifest、Config、全部Layer/diff ID、运行时身份、本地不可变Tag和其他五镜像不变，保存上一Web回滚证据后只重建主Web与loopback-proxy，并证明PostgreSQL、API和双Worker容器身份未变化。
+- 证据失效：新Web健康并原子激活后，`core_verified`、`ocr_smoke_verified`、`nginx_staged/nginx_activated`继续有效；绑定旧活动Web的`shared_entry_verified/basic_uat_verified`必须失效。`resume-basic-uat`停在`verify-uat`，重新检查既有8077配置下的H5、API、静态资源、Range、既有入口和18082边界，不改写或reload Nginx。人工业务UAT仍须用户实际完成。
+- 升级边界：这是冻结普通发布协议中发现的续接缺陷，只升级统一控制器包装器与Python辅助程序；Compose、validators、sudoers、镜像、四网和Nginx模板不变。升级后普通Web发布继续只依靠发布清单、固定归档和既有命令，不新增执行器或通用root自更新能力。

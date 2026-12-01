@@ -1260,6 +1260,188 @@ def test_web_candidate_accepts_only_at_started_not_verified_checkpoint(
     assert "core_verified" not in state["completed"]
 
 
+def test_web_candidate_accepts_at_verified_shared_entry_checkpoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    candidate, mapping = _incremental_fixture()
+    candidate["release_id"] = "smartscan-uat-http-upload-fix"
+    candidate["changed_services"] = ["web"]
+    _write_candidate_json(paths.candidate_release, candidate)
+    candidate_root = paths.upload_root / candidate["release_id"]
+    candidate_root.mkdir(parents=True)
+    _write_json(candidate_root / "release-map.json", mapping)
+    for step in (
+        "preflight",
+        "storage_verified",
+        "models_verified",
+        "config_verified",
+        "release_accepted",
+        "migrations_completed",
+        "core_started",
+        "core_verified",
+        "ocr_smoke_verified",
+        "nginx_staged",
+        "nginx_activated",
+        "shared_entry_verified",
+    ):
+        controller._record(step)
+    monkeypatch.setattr(controller, "_candidate_release", lambda: (candidate, mapping))
+
+    result = controller.accept_release()
+
+    assert result["step"] == "incremental_release_accepted"
+    state = controller._state()
+    assert state["pending_release_update"]["checkpoint"] == "live_verified"
+    assert state["pending_release_update"]["changed_services"] == ["web"]
+    assert "core_verified" in state["completed"]
+    assert "nginx_activated" in state["completed"]
+    assert "shared_entry_verified" in state["completed"]
+
+
+def test_web_candidate_rejects_unverified_active_shared_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    candidate, mapping = _incremental_fixture()
+    candidate["release_id"] = "smartscan-uat-http-upload-fix"
+    candidate["changed_services"] = ["web"]
+    _write_candidate_json(paths.candidate_release, candidate)
+    candidate_root = paths.upload_root / candidate["release_id"]
+    candidate_root.mkdir(parents=True)
+    _write_json(candidate_root / "release-map.json", mapping)
+    for step in (
+        "preflight",
+        "storage_verified",
+        "models_verified",
+        "config_verified",
+        "release_accepted",
+        "migrations_completed",
+        "core_started",
+        "core_verified",
+        "nginx_staged",
+        "nginx_activated",
+    ):
+        controller._record(step)
+    monkeypatch.setattr(controller, "_candidate_release", lambda: (candidate, mapping))
+
+    with pytest.raises(uatctl.ControllerError, match="web_update_checkpoint_invalid"):
+        controller.accept_release()
+
+
+def test_live_web_activation_invalidates_only_release_bound_uat_evidence(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    completed = [
+        "preflight",
+        "storage_verified",
+        "models_verified",
+        "config_verified",
+        "release_accepted",
+        "images_imported",
+        "images_verified",
+        "identities_verified",
+        "ownership_applied",
+        "database_started",
+        "database_verified",
+        "migrations_completed",
+        "core_started",
+        "core_verified",
+        "ocr_smoke_verified",
+        "nginx_staged",
+        "nginx_activated",
+        "shared_entry_verified",
+        "basic_uat_verified",
+    ]
+    state = {
+        "schema_version": "1.0",
+        "completed": completed,
+        "history": [{"step": step, "recorded_at": "2026-12-01T02:00:00Z"} for step in completed],
+        "evidence": {
+            "shared_entry_verified": {"step": "shared_entry_verified"},
+            "basic_uat_verified": {"step": "basic_uat_verified"},
+        },
+    }
+
+    controller._invalidate_web_entry_evidence(state, "2026-12-01T03:00:00Z")
+    uatctl._atomic_json(paths.state_file, state)
+
+    status = controller.status()
+    for preserved in (
+        "migrations_completed",
+        "core_started",
+        "core_verified",
+        "ocr_smoke_verified",
+        "nginx_staged",
+        "nginx_activated",
+    ):
+        assert preserved in status["completed"]
+    assert "shared_entry_verified" not in status["completed"]
+    assert "basic_uat_verified" not in status["completed"]
+    assert status["next_required"] == "shared_entry_verified"
+    evidence = controller._state()["evidence"]
+    assert "shared_entry_verified" not in evidence
+    assert "basic_uat_verified" not in evidence
+    assert controller._state()["history"][-1]["step"] == "web_entry_evidence_invalidated"
+
+
+def test_resume_live_web_release_stops_at_shared_entry_reverification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    for step in (
+        "preflight",
+        "storage_verified",
+        "models_verified",
+        "config_verified",
+        "release_accepted",
+        "images_imported",
+        "images_verified",
+        "identities_verified",
+        "ownership_applied",
+        "database_started",
+        "database_verified",
+        "migrations_completed",
+        "core_started",
+        "core_verified",
+        "ocr_smoke_verified",
+        "nginx_staged",
+        "nginx_activated",
+        "shared_entry_verified",
+    ):
+        controller._record(step)
+    state = controller._state()
+    state["pending_release_update"] = {
+        "status": "accepted",
+        "changed_services": ["web"],
+    }
+    uatctl._atomic_json(paths.state_file, state)
+
+    def activate() -> dict[str, object]:
+        current = controller._state()
+        current["pending_release_update"]["status"] = "activated"
+        controller._invalidate_web_entry_evidence(current, "2026-12-01T03:00:00Z")
+        uatctl._atomic_json(paths.state_file, current)
+        return {"status": "passed"}
+
+    monkeypatch.setattr(controller, "_activate_pending_release", activate)
+
+    result = controller.resume_basic_uat()
+
+    assert result == {
+        "status": "passed",
+        "next_required": "verify-uat",
+        "secrets_included": False,
+    }
+    status = controller.status()
+    assert status["next_required"] == "shared_entry_verified"
+    assert "core_verified" in status["completed"]
+    assert "nginx_activated" in status["completed"]
+
+
 def test_web_candidate_accepts_after_safe_stop_and_replaces_only_activated_pending_record(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
