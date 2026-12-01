@@ -973,3 +973,12 @@
 - 决策：新增固定`live_verified`检查点。它只接受单Web候选，要求核心已验证；共享Nginx若已激活，还必须已有有效`shared_entry_verified`。控制器仍逐项验证归档、源digest、平台manifest、Config、全部Layer/diff ID、运行时身份、本地不可变Tag和其他五镜像不变，保存上一Web回滚证据后只重建主Web与loopback-proxy，并证明PostgreSQL、API和双Worker容器身份未变化。
 - 证据失效：新Web健康并原子激活后，`core_verified`、`ocr_smoke_verified`、`nginx_staged/nginx_activated`继续有效；绑定旧活动Web的`shared_entry_verified/basic_uat_verified`必须失效。`resume-basic-uat`停在`verify-uat`，重新检查既有8077配置下的H5、API、静态资源、Range、既有入口和18082边界，不改写或reload Nginx。人工业务UAT仍须用户实际完成。
 - 升级边界：这是冻结普通发布协议中发现的续接缺陷，只升级统一控制器包装器与Python辅助程序；Compose、validators、sudoers、镜像、四网和Nginx模板不变。升级后普通Web发布继续只依靠发布清单、固定归档和既有命令，不新增执行器或通用root自更新能力。
+
+## D-126：连续增量发布按摘要绑定的发布谱系解析归档
+
+- 日期：2026-12-01
+- 状态：已决定；仓库修复与20项CI验证通过，等待人工升级，服务器活动发布未改变
+- 现场证据：OPS-001R2升级后第一次`accept-release`返回`archive_missing`并失败关闭。只读检查确认新Web归档、当前Web归档、初始五归档及修复Worker归档均仍存在且摘要正确；缺陷是当前活动Web发布沿用更早Worker增量时，控制器错误地只在上传根目录寻找该Worker归档。
+- 决策：归档解析必须按每层清单的`base_release_id`和`base_release_manifest_sha256`追溯，直到该服务在某次`1.1`增量中发生变化，或到达初始`1.0`根目录布局。每层release ID、目录、清单权限、单硬链接、SHA-256、服务集合及未变化镜像对象必须逐项一致，并设置固定最大深度和循环拒绝。
+- 不变边界：不复制、移动、重打包或重新下载历史归档；不搜索任意目录，不接受Tag或新digest，不放宽归档大小、摘要、平台、Config、Layer/diff ID及运行时身份门禁。首次失败不得记为发布已接受，数据库、核心服务、Nginx和现有入口证据保持原状。
+- 验证结论：CI以与服务器一致的“根目录活动Web基线 + 初始发布目录 + Worker增量目录 + 当前Web候选目录”布局完成Docker 29/containerd和独立无网络传统daemon全状态机；归档解析、`docker load`及导入后身份校验使用同一固定路径，20项GitHub检查全部通过。
