@@ -7,15 +7,20 @@
 | 项目 | 当前值 |
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
-| 当前工作包 | `OPS-001R2` 已验证共享入口上的Web普通增量续接 |
-| 工作包状态 | OPS-001R候选已接受；按需运行`46563038379`成功，固定Web归档、映射、清单及publish确认已上传但未导入/激活；PR #131控制器续接修复等待CI |
-| 当前分支 | `codex/ops-001r2-live-web-release` |
+| 当前工作包 | `OPS-001R3` 增量发布归档谱系解析 |
+| 工作包状态 | PR #131已全部通过并合并；服务器已人工升级OPS-001R2控制器。首次`accept-release`失败关闭为`archive_missing`，未导入或激活；已定位为历史增量归档谱系解析缺陷并进入修复 |
+| 当前分支 | `codex/ops-001r3-release-archive-lineage` |
 | 最后验证基线 | 现场`shared_entry_verified`已通过；用户可登录并创建项目，但HTTP IP浏览器缺少`crypto.randomUUID`导致上传在创建上传会话前暂停，项目内没有页面。`basic_uat_verified`未写入 |
-| 工作包提交 | `7427ddf`（PR #130合并提交）；OPS-001R2待提交 |
-| PR | `#129`、`#130`已合并；`#131`等待CI |
-| 下一工作包 | OPS-001R2合并并人工升级两个控制器文件后，受控接受/激活固定Web并重新执行共享入口验证；随后由用户继续基础UAT |
+| 工作包提交 | `6e5e3ba8`（PR #131合并提交）；OPS-001R3待提交 |
+| PR | `#129`、`#130`、`#131`已合并；OPS-001R3待创建 |
+| 下一工作包 | OPS-001R3通过CI并升级控制器后，从未前进的安全断点重新登记固定Web，受控激活并重验共享入口；随后由用户继续基础UAT |
 
 ## 当前工作包进展
+
+- PR #131全部适用CI通过并合并为`6e5e3ba8f67426cba30e6fb80269583b3027858c`；服务器随后只升级两个控制器文件，状态仍完整保留至`shared_entry_verified`。首次且唯一一次新候选`accept-release`以`archive_missing`失败关闭，没有导入镜像、切换活动映射、重启服务或改动Nginx。
+- 只读诊断证明所有制品均未丢失：当前活动Web归档位于其固定发布目录，五个初始归档继续位于上传根目录，当前Worker归档位于更早的`2026-11-26-worker-fix`固定目录且大小/摘要正确。原控制器仅能解析“当前服务变化目录”或“上传根目录”，无法表达连续增量发布中未变化服务的历史来源。
+- OPS-001R3按固定`base_release_id`与`base_release_manifest_sha256`有限追溯发布谱系；每层清单仍要求部署用户0600单硬链接、目录0700且release ID受限，初始`1.0`清单只允许既有根目录兼容路径。路径穿越、循环、深度超限、摘要漂移、服务集合或镜像对象漂移均失败关闭；不复制、移动或放宽归档门禁。
+- OPS-001R3本地验证：控制器专项`71 passed, 8 skipped`；全量Python`714 passed, 45 skipped`且覆盖率`87.74%`；H5 `53 passed`、Chromium E2E `10 passed`；Ruff检查和201个Python文件格式检查通过。独立空SQLite完成全链升级至`20261022_0024`后迁移漂移为零。本机没有Docker CLI，Compose和双Docker运行时门禁由PR Linux CI执行，不冒充本地通过。
 
 - 用户已接受Web源digest`ef4c01…cff89`、大小`29,255,680`字节且SHA-256为`034939…9448`的离线归档，以及LF SHA-256为`4c9da6…a390`的六镜像候选清单。按需Actions运行`46563038379`全部通过，仓库工具完成本机内容链复核并通过固定`.part`/摘要/原子改名协议上传Web归档、映射、清单及既有publish网络确认；服务器尚未导入或激活新Web。
 - 部署前只读检查确认现场仍为`core_verified/ocr_smoke_verified/nginx_activated/shared_entry_verified`，PostgreSQL、API、双Worker、主Web和loopback-proxy健康，18082与共享8077均返回200，四张SmartScan网络端点符合既定拓扑。现有控制器组合约束导致该成熟断点无法接受普通Web发布：`accept-release`只接受未验证核心或安全停机，`stop-core`又正确拒绝已激活共享Nginx。OPS-001R2在不放宽内容门禁的前提下增加`live_verified`断点，成功热更新后保留核心和Nginx状态，仅使旧Web绑定的共享入口/基础UAT证据失效并要求`verify-uat`重验。

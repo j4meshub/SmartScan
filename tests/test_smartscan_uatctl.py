@@ -672,7 +672,11 @@ def test_offline_image_mapping_includes_disabled_ai_profile(
             for index, image in enumerate(images, start=1)
         ]
     }
-    monkeypatch.setattr(controller, "_fixed_release", lambda: ({"images": images}, mapping))
+    monkeypatch.setattr(
+        controller,
+        "_fixed_release",
+        lambda: ({"schema_version": "1.0", "images": images}, mapping),
+    )
     controller._record("images_imported")
     for image, record in zip(images, mapping["images"], strict=True):
         _set_runtime_inspect(runner, image, record)
@@ -743,7 +747,7 @@ def test_containerd_runtime_descriptor_binds_archive_config_layers_and_existing_
     monkeypatch.setattr(
         controller,
         "_fixed_release",
-        lambda: ({"images": [image]}, {"images": [record]}),
+        lambda: ({"schema_version": "1.0", "images": [image]}, {"images": [record]}),
     )
     controller._record("release_accepted")
 
@@ -801,7 +805,7 @@ def test_containerd_runtime_descriptor_mismatch_fails_closed(
     monkeypatch.setattr(
         controller,
         "_fixed_release",
-        lambda: ({"images": [image]}, {"images": [record]}),
+        lambda: ({"schema_version": "1.0", "images": [image]}, {"images": [record]}),
     )
     controller._record("release_accepted")
 
@@ -1058,10 +1062,127 @@ def _incremental_fixture() -> tuple[dict, dict]:
         )
     return {
         "schema_version": "1.1",
-        "release_id": "smartscan-uat-worker-fix",
+        "release_id": "smartscan-uat-2026-11-26-worker-fix",
         "changed_services": ["worker"],
         "images": images,
     }, {"images": records}
+
+
+def _write_uploaded_release(paths: uatctl.Paths, release: dict) -> Path:
+    root = paths.upload_root / release["release_id"]
+    root.mkdir(parents=True)
+    root.chmod(0o700)
+    _write_json(root / "release-manifest.json", release)
+    return root
+
+
+def test_archive_path_follows_digest_bound_incremental_release_lineage(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    worker_release, _mapping = _incremental_fixture()
+    initial_release = json.loads(json.dumps(worker_release))
+    initial_release["schema_version"] = "1.0"
+    initial_release["release_id"] = "smartscan-uat-2026-11-24"
+    initial_release.pop("changed_services", None)
+    _write_json(paths.upload_root / "release-manifest.json", initial_release)
+    worker_release.update(
+        {
+            "release_id": "smartscan-uat-2026-11-26-worker-fix",
+            "base_release_id": "smartscan-uat-2026-11-24",
+            "base_release_manifest_sha256": uatctl._sha256(
+                paths.upload_root / "release-manifest.json"
+            ),
+        }
+    )
+    worker_root = _write_uploaded_release(paths, worker_release)
+    worker = next(item for item in worker_release["images"] if item["service"] == "worker")
+    worker_archive = worker_root / worker["archive_name"]
+    worker_archive.write_bytes(b"fixed-worker-archive")
+    worker_archive.chmod(0o600)
+
+    web_release = json.loads(json.dumps(worker_release))
+    web_release.update(
+        {
+            "release_id": "smartscan-uat-2026-11-30-web-security-fix",
+            "base_release_id": worker_release["release_id"],
+            "base_release_manifest_sha256": uatctl._sha256(worker_root / "release-manifest.json"),
+            "changed_services": ["web"],
+        }
+    )
+    web_root = _write_uploaded_release(paths, web_release)
+    web = next(item for item in web_release["images"] if item["service"] == "web")
+    postgres = next(item for item in web_release["images"] if item["service"] == "postgres")
+
+    assert controller._archive_path(web_release, worker) == worker_archive
+    assert controller._archive_path(web_release, web) == web_root / web["archive_name"]
+    assert (
+        controller._archive_path(web_release, postgres)
+        == paths.upload_root / postgres["archive_name"]
+    )
+
+
+def test_archive_path_rejects_lineage_digest_drift_and_path_traversal(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    worker_release, _mapping = _incremental_fixture()
+    worker_release.update(
+        {
+            "release_id": "smartscan-uat-2026-11-26-worker-fix",
+            "base_release_id": "smartscan-uat-2026-11-24",
+            "base_release_manifest_sha256": "1" * 64,
+        }
+    )
+    worker_root = _write_uploaded_release(paths, worker_release)
+    worker = next(item for item in worker_release["images"] if item["service"] == "worker")
+    web_release = json.loads(json.dumps(worker_release))
+    web_release.update(
+        {
+            "release_id": "smartscan-uat-2026-11-30-web-security-fix",
+            "base_release_id": worker_release["release_id"],
+            "base_release_manifest_sha256": "0" * 64,
+            "changed_services": ["web"],
+        }
+    )
+    _write_uploaded_release(paths, web_release)
+
+    with pytest.raises(uatctl.ControllerError, match="release_lineage_manifest_digest_mismatch"):
+        controller._archive_path(web_release, worker)
+
+    web_release["base_release_manifest_sha256"] = uatctl._sha256(
+        worker_root / "release-manifest.json"
+    )
+    web_release["base_release_id"] = "../../outside"
+    with pytest.raises(uatctl.ControllerError, match="release_lineage_base_invalid"):
+        controller._archive_path(web_release, worker)
+
+
+def test_archive_path_rejects_unchanged_image_drift_in_lineage(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    worker_release, _mapping = _incremental_fixture()
+    worker_release.update(
+        {
+            "release_id": "smartscan-uat-2026-11-26-worker-fix",
+            "base_release_id": "smartscan-uat-2026-11-24",
+            "base_release_manifest_sha256": "1" * 64,
+        }
+    )
+    worker_root = _write_uploaded_release(paths, worker_release)
+    web_release = json.loads(json.dumps(worker_release))
+    web_release.update(
+        {
+            "release_id": "smartscan-uat-2026-11-30-web-security-fix",
+            "base_release_id": worker_release["release_id"],
+            "base_release_manifest_sha256": uatctl._sha256(worker_root / "release-manifest.json"),
+            "changed_services": ["web"],
+        }
+    )
+    worker = next(item for item in web_release["images"] if item["service"] == "worker")
+    worker["local_tag"] = "smartscan-uat-worker:sha256-aaaaaaaaaaaa"
+    _write_uploaded_release(paths, web_release)
+
+    with pytest.raises(uatctl.ControllerError, match="release_lineage_image_drift:worker"):
+        controller._archive_path(web_release, worker)
 
 
 def test_incremental_worker_activation_preserves_checkpoint_and_old_release(
@@ -1231,7 +1352,7 @@ def test_web_candidate_accepts_only_at_started_not_verified_checkpoint(
     paths = _paths(tmp_path)
     controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
     candidate, mapping = _incremental_fixture()
-    candidate["release_id"] = "smartscan-uat-web-fix"
+    candidate["release_id"] = "smartscan-uat-2026-11-30-web-fix"
     candidate["changed_services"] = ["web"]
     active = {"release_id": "active-worker-fix", "images": []}
     _write_json(paths.installed_release, active)
@@ -1266,7 +1387,7 @@ def test_web_candidate_accepts_at_verified_shared_entry_checkpoint(
     paths = _paths(tmp_path)
     controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
     candidate, mapping = _incremental_fixture()
-    candidate["release_id"] = "smartscan-uat-http-upload-fix"
+    candidate["release_id"] = "smartscan-uat-2026-12-01-http-upload-fix"
     candidate["changed_services"] = ["web"]
     _write_candidate_json(paths.candidate_release, candidate)
     candidate_root = paths.upload_root / candidate["release_id"]
@@ -1306,7 +1427,7 @@ def test_web_candidate_rejects_unverified_active_shared_entry(
     paths = _paths(tmp_path)
     controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
     candidate, mapping = _incremental_fixture()
-    candidate["release_id"] = "smartscan-uat-http-upload-fix"
+    candidate["release_id"] = "smartscan-uat-2026-12-01-http-upload-fix"
     candidate["changed_services"] = ["web"]
     _write_candidate_json(paths.candidate_release, candidate)
     candidate_root = paths.upload_root / candidate["release_id"]
@@ -1466,7 +1587,7 @@ def test_web_candidate_accepts_after_safe_stop_and_replaces_only_activated_pendi
     state = controller._state()
     state["pending_release_update"] = {
         "status": "activated",
-        "release_id": "smartscan-uat-worker-fix",
+        "release_id": "smartscan-uat-2026-11-26-worker-fix",
         "changed_services": ["worker"],
     }
     state["core_stop_checkpoint"] = {
@@ -1490,7 +1611,7 @@ def test_publish_network_contract_requires_private_slash28_and_explicit_risk(
 ) -> None:
     paths = _paths(tmp_path)
     controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
-    candidate = {"release_id": "smartscan-uat-web-fix"}
+    candidate = {"release_id": "smartscan-uat-2026-11-30-web-fix"}
     root = paths.upload_root / candidate["release_id"]
     root.mkdir()
     evidence = {
@@ -1523,7 +1644,7 @@ def test_publish_network_creation_rejects_policy_route_overlap(tmp_path: Path) -
     paths = _paths(tmp_path)
     runner = FakeRunner()
     controller = uatctl.Controller(paths, runner, root_uid=TEST_UID, deploy_uid=TEST_UID)
-    candidate = {"release_id": "smartscan-uat-web-fix"}
+    candidate = {"release_id": "smartscan-uat-2026-11-30-web-fix"}
     root = paths.upload_root / candidate["release_id"]
     root.mkdir()
     _write_candidate_json(

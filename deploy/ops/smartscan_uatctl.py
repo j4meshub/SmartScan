@@ -77,6 +77,8 @@ EXPECTED_SERVICES = {"postgres", "api", "worker", "ai-gateway", "web", "ops"}
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 LOCAL_TAG = re.compile(r"^smartscan-uat-[a-z0-9-]+:sha256-[0-9a-f]{12}$")
 ARCHIVE_NAME = re.compile(r"^smartscan-[a-z0-9-]+-[0-9a-f]{12}-linux-amd64\.docker\.tar$")
+RELEASE_ID = re.compile(r"^smartscan-uat-[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[a-z0-9]+)*$")
+MAX_RELEASE_LINEAGE_DEPTH = 16
 INDEX_MEDIA_TYPES = {
     "application/vnd.oci.image.index.v1+json",
     "application/vnd.docker.distribution.manifest.list.v2+json",
@@ -761,13 +763,90 @@ class Controller:
             self._verify_uploaded_archive(image, record, archive)
         return release, mapping
 
+    def _release_upload_root(self, release_id: object) -> Path:
+        """返回固定发布目录；拒绝路径穿越、链接和宽松权限。"""
+
+        value = str(release_id)
+        _require(RELEASE_ID.fullmatch(value) is not None, "release_id_invalid")
+        root = self.paths.upload_root / value
+        _require(root.is_dir() and not root.is_symlink(), "release_upload_root_invalid")
+        if os.name != "nt":
+            info = root.stat()
+            _require(
+                info.st_uid == self.deploy_uid and stat.S_IMODE(info.st_mode) == 0o700,
+                "release_upload_root_permissions_invalid",
+            )
+        return root
+
+    def _lineage_manifest_path(self, release_id: object) -> Path:
+        """解析摘要绑定的历史清单；兼容初始发布的根目录布局。"""
+
+        value = str(release_id)
+        _require(RELEASE_ID.fullmatch(value) is not None, "release_id_invalid")
+        release_root = self.paths.upload_root / value
+        if release_root.exists() or release_root.is_symlink():
+            return self._release_upload_root(value) / "release-manifest.json"
+        return self.paths.upload_root / "release-manifest.json"
+
     def _archive_path(self, release: dict[str, Any], image: dict[str, Any]) -> Path:
-        changed = release.get("changed_services", [])
-        if release.get("schema_version") == "1.1" and image.get("service") in changed:
-            candidate_root = self.paths.upload_root / str(release.get("release_id", ""))
-            if candidate_root.is_dir() and not candidate_root.is_symlink():
-                return candidate_root / str(image["archive_name"])
-        return self.paths.upload_root / str(image["archive_name"])
+        """按摘要绑定的发布谱系解析归档，不搜索或复制其他文件。"""
+
+        service = image.get("service")
+        _require(service in EXPECTED_SERVICES, "release_service_invalid")
+        current_release = release
+        current_image = image
+        visited: set[str] = set()
+        for _depth in range(MAX_RELEASE_LINEAGE_DEPTH):
+            schema_version = current_release.get("schema_version")
+            if schema_version == "1.0":
+                return self.paths.upload_root / str(current_image["archive_name"])
+            _require(schema_version == "1.1", "release_lineage_schema_invalid")
+            release_id = str(current_release.get("release_id", ""))
+            _require(release_id not in visited, "release_lineage_cycle")
+            visited.add(release_id)
+            release_root = self._release_upload_root(release_id)
+            changed = current_release.get("changed_services")
+            _require(
+                isinstance(changed, list) and len(changed) == 1 and changed[0] in EXPECTED_SERVICES,
+                "release_lineage_changed_services_invalid",
+            )
+            if service == changed[0]:
+                return release_root / str(current_image["archive_name"])
+
+            base_release_id = current_release.get("base_release_id")
+            base_manifest_sha256 = str(current_release.get("base_release_manifest_sha256", ""))
+            _require(
+                RELEASE_ID.fullmatch(str(base_release_id)) is not None
+                and SHA256.fullmatch(base_manifest_sha256) is not None,
+                "release_lineage_base_invalid",
+            )
+            base_manifest_path = self._lineage_manifest_path(base_release_id)
+            _require(
+                _sha256(base_manifest_path) == base_manifest_sha256,
+                "release_lineage_manifest_digest_mismatch",
+            )
+            base_release = _load_json(
+                base_manifest_path,
+                policy=FixedFilePolicy.UPLOADED_RELEASE_DEPLOY_0600,
+                expected_deploy_uid=self.deploy_uid,
+            )
+            _require(
+                base_release.get("release_id") == base_release_id,
+                "release_lineage_release_id_mismatch",
+            )
+            base_images = {
+                item.get("service"): item
+                for item in base_release.get("images", [])
+                if isinstance(item, dict)
+            }
+            _require(set(base_images) == EXPECTED_SERVICES, "release_lineage_services_invalid")
+            _require(
+                base_images[service] == current_image,
+                f"release_lineage_image_drift:{service}",
+            )
+            current_release = base_release
+            current_image = base_images[service]
+        raise ControllerError("release_lineage_depth_exceeded")
 
     def _candidate_release(self) -> tuple[dict[str, Any], dict[str, Any]]:
         """验证固定单服务候选，不改变当前已激活发布。"""
@@ -788,7 +867,7 @@ class Controller:
             == _sha256(self.paths.installed_release),
             "incremental_base_release_mismatch",
         )
-        candidate_root = self.paths.upload_root / str(candidate.get("release_id", ""))
+        candidate_root = self._release_upload_root(candidate.get("release_id"))
         uploaded_manifest = candidate_root / "release-manifest.json"
         uploaded_map = candidate_root / "release-map.json"
         _require(
@@ -801,13 +880,12 @@ class Controller:
             "incremental_release_upload_missing",
         )
         if os.name != "nt":
-            for path in (candidate_root, uploaded_manifest, uploaded_map):
+            for path in (uploaded_manifest, uploaded_map):
                 info = path.stat()
-                expected_mode = 0o700 if path == candidate_root else 0o600
                 _require(
                     info.st_uid == self.deploy_uid
-                    and stat.S_IMODE(info.st_mode) == expected_mode
-                    and (path == candidate_root or info.st_nlink == 1),
+                    and stat.S_IMODE(info.st_mode) == 0o600
+                    and info.st_nlink == 1,
                     f"incremental_release_permissions_invalid:{path.name}",
                 )
         _require(
