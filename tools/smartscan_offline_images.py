@@ -29,10 +29,10 @@ from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-30-web-security-fix.json"
+RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-12-01-http-upload-fix.json"
 WITHDRAWN_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-27-web-loopback.json"
-BASE_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-26-worker-fix.json"
-ROOT_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-24.json"
+BASE_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-30-web-security-fix.json"
+ROOT_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-26-worker-fix.json"
 DOWNLOAD_ROOT = ROOT / ".smartscan-offline-transfer" / "images"
 WORKFLOW_FILE = "uat-offline-images.yml"
 GITHUB_REPOSITORY = "j4meshub/SmartScan"
@@ -65,6 +65,8 @@ REDIRECT_SUFFIXES = (
 )
 BASE_WORKER_ARCHIVE_SIZE = 499_025_920
 BASE_WORKER_ARCHIVE_SHA256 = "4f71e50cd25b0d40cc201b87cef6859c746fe9c7f490832859c553c7dd7b99db"
+BASE_WEB_ARCHIVE_SIZE = 29_255_680
+BASE_WEB_ARCHIVE_SHA256 = "5fd39852173415fe2e623b093fe3a0a30072cb53ea24234751ddf9a07a136a36"
 PUBLISH_NETWORK_NAME = "smartscan-uat-publish"
 PUBLISH_NETWORK_RISK = "loopback-proxy-has-theoretical-egress"
 EXISTING_UAT_NETWORKS = tuple(
@@ -588,6 +590,9 @@ def build_base_changed_archive() -> dict[str, Any]:
     if changed_service == "worker":
         expected_size = BASE_WORKER_ARCHIVE_SIZE
         expected_sha256 = BASE_WORKER_ARCHIVE_SHA256
+    elif changed_service == "web" and base.changed_services == ("web",):
+        expected_size = BASE_WEB_ARCHIVE_SIZE
+        expected_sha256 = BASE_WEB_ARCHIVE_SHA256
     else:
         expected = base.unchanged_archives.get(changed_service)
         _require(expected is not None, "base_changed_archive_evidence_missing")

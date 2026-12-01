@@ -103,16 +103,29 @@ def test_incremental_manifest_changes_only_web_and_pins_base_archives(tmp_path: 
         assert service in release.unchanged_archives
 
 
-def test_incremental_release_chain_validates_worker_base_against_root_release() -> None:
+def test_incremental_release_chain_validates_current_base_against_previous_release() -> None:
     base = offline.load_release(offline.BASE_RELEASE_MANIFEST)
     root = json.loads(offline.ROOT_RELEASE_MANIFEST.read_text(encoding="utf-8"))
 
-    assert base.changed_services == ("worker",)
+    assert base.changed_services == ("web",)
     assert base.base_release_id == root["release_id"]
     assert (
         base.base_release_manifest_sha256
         == hashlib.sha256(offline.ROOT_RELEASE_MANIFEST.read_bytes()).hexdigest()
     )
+    assert offline.BASE_WEB_ARCHIVE_SIZE == 29_255_680
+    assert (
+        offline.BASE_WEB_ARCHIVE_SHA256
+        == "5fd39852173415fe2e623b093fe3a0a30072cb53ea24234751ddf9a07a136a36"
+    )
+
+
+def test_incremental_docker_checkpoint_uses_current_manifest_chain() -> None:
+    script = (offline.ROOT / "tools" / "ci_verify_uatctl_checkpoint.py").read_text(encoding="utf-8")
+    assert "CANDIDATE_RELEASE = offline.load_release()" in script
+    assert "BASE_RELEASE = offline.load_release(offline.BASE_RELEASE_MANIFEST)" in script
+    assert "smartscan-uat-2026-11-30-web-security-fix" not in script
+    assert "smartscan-uat-2026-11-26-worker-fix" not in script
 
 
 def test_release_rejects_tag_wrong_platform_and_path_injection(tmp_path: Path) -> None:
@@ -539,7 +552,7 @@ def test_publish_network_contract_and_upload_set_are_fixed(tmp_path: Path) -> No
     assert offline._validate_publish_network(path) == value
     release = offline.load_release()
     assert offline._upload_names(release) == [
-        "smartscan-web-b231fa0446dc-linux-amd64.docker.tar",
+        "smartscan-web-ef4c01c0f97e-linux-amd64.docker.tar",
         "release-map.json",
         "release-manifest.json",
         "publish-network.json",

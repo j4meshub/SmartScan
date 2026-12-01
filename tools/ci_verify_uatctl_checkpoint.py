@@ -17,13 +17,14 @@ from deploy.ops import smartscan_uat_config as config
 from deploy.ops import smartscan_uat_ocr_stage as ocr_stage
 from deploy.ops import smartscan_uat_validators as validators
 from deploy.ops import smartscan_uatctl as uatctl
+from tools import smartscan_offline_images as offline
 
 GIB = 1024**3
 ROOT = Path(os.environ["GITHUB_WORKSPACE"])
-CANDIDATE_ARCHIVES = (
-    ROOT / ".smartscan-offline-transfer/images/smartscan-uat-2026-11-30-web-security-fix"
-)
-BASE_ARCHIVES = ROOT / ".smartscan-offline-transfer/images/smartscan-uat-2026-11-26-worker-fix"
+CANDIDATE_RELEASE = offline.load_release()
+BASE_RELEASE = offline.load_release(offline.BASE_RELEASE_MANIFEST)
+CANDIDATE_ARCHIVES = offline.DOWNLOAD_ROOT / CANDIDATE_RELEASE.release_id
+BASE_ARCHIVES = offline.DOWNLOAD_ROOT / BASE_RELEASE.release_id
 CI_VARIANT = "containerd29" if os.environ.get("SMARTSCAN_DOCKER29_CONTAINERD") == "1" else "legacy"
 ARCHIVES = Path(os.environ["RUNNER_TEMP"]) / f"smartscan-uat-incremental-upload-{CI_VARIANT}"
 CONFIG = Path("/etc/smartscan/uat")

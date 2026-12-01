@@ -8,20 +8,25 @@
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
 | 当前工作包 | `OPS-001R` H5 HTTP上传加密兼容修复 |
-| 工作包状态 | 现场根因、仓库修复和本地适用门禁已完成，PR #129 CI进行中；尚未生成、接受或部署新Web制品 |
-| 当前分支 | `codex/ops-001r-h5-upload-crypto-compat` |
+| 工作包状态 | PR #129修复已合并；PR #130固定Web离线候选全部门禁通过，等待合并和用户明确接受，尚未部署 |
+| 当前分支 | `codex/ops-001r-web-release` |
 | 最后验证基线 | 现场`shared_entry_verified`已通过；用户可登录并创建项目，但HTTP IP浏览器缺少`crypto.randomUUID`导致上传在创建上传会话前暂停，项目内没有页面。`basic_uat_verified`未写入 |
-| 工作包提交 | `85e2c88` |
-| PR | `#129`，CI进行中 |
-| 下一工作包 | PR全部适用CI通过并合并后，生成仅替换Web的固定digest/离线归档/发布清单，取得用户接受并受控增量部署，再从上传步骤继续基础UAT |
+| 工作包提交 | `e0e7db4`（PR #129合并提交） |
+| PR | `#129`已合并；`#130`全部适用CI通过，待最终合并 |
+| 下一工作包 | 合并PR #130并向用户提交固定候选；明确接受后受控增量部署，再从上传步骤继续基础UAT |
 
 ## 当前工作包进展
 
 - OPS-001Q已通过固定状态机完成`nginx_activated`和`shared_entry_verified`：`/smartscan`为308、H5/静态资源/API/Range均通过，既有8077路由未被覆盖，18082继续只监听回环，核心服务保持健康。该自动入口证据没有写入`basic_uat_verified`。
 - 首次人工基础UAT中，用户成功登录并新建项目；选择图片上传时界面返回`globalThis.crypto.randomUUID is not a function`。调用顺序证明项目已创建，但幂等键尚未生成、上传会话和页面均未创建，所以项目为空；这不是文件丢失或Worker处理失败，也不能记录为上传通过。
 - OPS-001R保留原生Web Crypto优先路径；HTTP IP环境缺少`randomUUID`时只使用`getRandomValues`生成带正确版本/变体位的UUIDv4，缺少`subtle.digest`时使用本地SHA-256。随机数和文件摘要现在先于项目创建完成，任一本地前置条件失败都不会再留下空项目。标准`abc`和百万字节向量、原生优先、完整项目→上传→分片→完成链路均已加入测试；不存在`Math.random`或跳过文件/分片摘要的降级。
+- PR #129全部适用门禁通过并合并为`e0e7db432009030568b78a6cefc5176dd49f2f7c`；首次iOS作业只在固定XcodeGen下载遇到外部HTTP 618，失败作业重跑后Simulator编译与单元测试通过。main的CI、可审计PostgreSQL和五镜像供应链随后全部通过。新Web源digest为`sha256:ef4c01c0f97e11f65ec6ea6576c15ee02799e6d65b9f769e032165e53b0cff89`，来源提交、SBOM、SLSA、全Critical与可修复High/Critical门禁均已绑定；它仍只是待验证候选，不自动替换现场发布。
+- 新候选清单`uat-2026-12-01-http-upload-fix.json`只替换Web，继续复用现有PostgreSQL、API、Worker、AI Gateway和Ops固定digest与归档；清单LF字节SHA-256为`4c9da64028a0ab2a006e980739db08ec6b9160710f22761f2ea8251f8945a390`。离线归档大小、摘要和双Docker闭环仍由本分支CI生成，用户明确接受前不得下载到服务器、导入或激活。
+- PR #130首轮离线门禁失败关闭：Windows checkout把未声明属性的新旧发布JSON转为CRLF，固定基线摘要因此拒绝；Linux归档作业则证明连续Web增量缺少当前活动Web归档的固定基线证据。修复将全部`deploy/releases/*.json`强制为LF，并逐字固定已接受活动Web归档的`29,255,680`字节和SHA-256 `5fd398…6a36`；没有改写清单摘要、放宽归档校验或切换来源。
+- PR #130第二轮已通过Windows/Ubuntu清单与控制器测试并成功生成候选和基线归档；Docker闭环在CI辅助脚本仍硬编码前一代Worker/Web目录处失败关闭。辅助脚本现改为只从审核清单链解析候选与直接基线release ID，不再绑定某次发布目录；这只修复CI装配，不改变归档、控制器或服务器发布协议。
+- PR #130第三轮全部适用门禁通过。新Web的`linux/amd64` manifest为`sha256:be06a2d4…9743`，Config/运行时image ID为`sha256:bbc9e0ea…a3db`，包含13个压缩Layer和13个RootFS diff ID；离线归档`smartscan-web-ef4c01c0f97e-linux-amd64.docker.tar`为`29,255,680`字节、SHA-256 `0349391f…9448`，六归档总计`993,290,240`字节。Docker 29/containerd和传统隔离daemon均完成混合发布、真实OCR、18082、非回环拒绝、AI关闭及无Registry闭环；两类归档漏洞扫描均通过。
 - 该修复会改变Web镜像，必须按已冻结的普通增量发布协议形成新固定digest、离线归档和只替换Web的六镜像清单；现有服务器、数据库、网络、Nginx和活动发布在用户接受新候选前保持不变。
-- 本地验证：H5 Node单元测试`53 passed`，Playwright Chromium子路径与工作区E2E `10 passed`，UAT治理/变更方案专项`8 passed`，Ruff检查与195个Python文件格式检查通过；独立空SQLite完整升级至`20261022_0024`后迁移漂移为零。全量Python首次为`705 passed, 45 skipped`，唯一失败是Windows临时目录上既有Nginx回滚测试的原子替换偶发`PermissionError`，该用例独立重跑通过；PR #129继续执行完整Linux及多平台门禁。
+- 本地验证：H5 Node单元测试`53 passed`，Playwright Chromium子路径与工作区E2E `10 passed`，UAT治理/变更方案专项`8 passed`，Ruff检查与195个Python文件格式检查通过；独立空SQLite完整升级至`20261022_0024`后迁移漂移为零。全量Python首次为`705 passed, 45 skipped`，唯一失败是Windows临时目录上既有Nginx回滚测试的原子替换偶发`PermissionError`，该用例独立重跑通过；PR #129的Linux、多平台与供应链门禁最终全部通过。
 - OPS-001Q开发开始时，目标服务器已完成固定合成PNG的真实OCR冒烟并推进到`ocr_smoke_verified`，随后`stage-nginx`成功且固定snippet暂存件通过权限和摘要检查；当时活动8077配置尚未修改。该历史断点已由本节首条记录的后续激活结果取代。
 - 既有控制器依赖人工预装`nginx-activation.json`和`nginx-8077-server.updated.conf`，现场缺少两文件，因此OPS-001Q改为由控制器读取且只读取固定`/etc/nginx/sites-available/fastapi_8077.conf`，拒绝已有SmartScan路径或多个8077 server块，并确定性插入唯一固定include。原始、更新后、模板、目标权限和既有入口基线摘要写入root:root 0600激活计划，正文不出现在脱敏输出。
 - 激活只写固定server配置与固定snippet，先保存root:root 0600精确备份，再执行`nginx -t`和reload。激活命令失败会恢复备份；激活后的共享入口、API、静态资源、Range、指标拒绝、既有入口或核心健康任一失败，也会使用同一固定备份回滚、再次test/reload并撤销运行时状态，绝不restart或触碰其他location。

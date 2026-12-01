@@ -956,7 +956,10 @@
 ## D-124：HTTP IP上传必须保留安全随机与完整摘要兼容路径
 
 - 日期：2026-12-01
-- 状态：已决定；仓库修复与验证进行中，尚未形成或部署新Web候选
+- 状态：已决定；仓库修复已合并，固定Web离线候选验证中，尚未接受或部署
 - 现场证据：共享入口和登录均正常。人工基础UAT在创建项目后、创建上传会话前因`globalThis.crypto.randomUUID is not a function`暂停；因此只留下空项目，没有上传会话、页面或业务图片。该失败不改写既有`shared_entry_verified`，也不得写入`basic_uat_verified`。
 - 决策：浏览器原生`randomUUID`存在时继续优先使用；HTTP IP环境缺少该方法时，必须以仍可用的`Crypto.getRandomValues`生成UUIDv4并固定版本/变体位。禁止使用`Math.random`、时间戳或可预测值。若同一环境也没有`SubtleCrypto.digest`，则使用经过公开标准向量验证的本地SHA-256实现，继续校验完整文件和每个分片；禁止跳过、截断或伪造摘要。安全随机数与文件摘要必须在创建项目之前完成，本地前置失败不得再次制造空项目。
 - 发布边界：本次只修改H5上传客户端，不改变API、数据库、Worker、模型、网络、共享Nginx或控制器协议。修复必须按已冻结的普通增量发布流程生成新Web固定digest、离线归档和只替换Web的六镜像清单；用户明确接受并受控激活前，当前服务器发布保持不变。部署后从上传步骤重新人工验证，空项目可保留为失败证据或另行由用户处理，AI不自动删除。
+- 主线证据：PR #129合并提交`e0e7db432009030568b78a6cefc5176dd49f2f7c`的全部CI和容器供应链通过；新Web源digest固定为`sha256:ef4c01c0f97e11f65ec6ea6576c15ee02799e6d65b9f769e032165e53b0cff89`，来源提交、SBOM、SLSA、全Critical和可修复High/Critical扫描均通过。该事实只允许形成候选，不构成用户接受或服务器部署授权。
+- 候选范围：LF字节SHA-256为`4c9da64028a0ab2a006e980739db08ec6b9160710f22761f2ea8251f8945a390`的`uat-2026-12-01-http-upload-fix.json`只替换Web；PostgreSQL、API、已修复Worker、AI Gateway和Ops继续逐字复用当前活动固定digest与归档。后续离线闭环不得借本次H5修复替换其他服务。
+- 离线证据：新Web固定`linux/amd64` manifest `sha256:be06a2d44388b72de72e082814a7153c8fb8b2310320e14a6bffdb9e4cf69743`、Config/运行时ID `sha256:bbc9e0ea93e9e210edd9eaeac84005c56c80b4f29e07e36b3f85a2614956a3db`及13组Layer/diff ID。归档固定为`29,255,680`字节、SHA-256 `0349391f06e9d6441bb6129cef5a42caed3a71dfbc562c88e3d78f60488b9448`；Docker 29/containerd与传统daemon、真实OCR、回环入口、AI关闭、无Registry和两类漏洞门禁全部通过。该证据仍不等于用户接受。
