@@ -22,6 +22,7 @@
 - OPS-001R保留原生Web Crypto优先路径；HTTP IP环境缺少`randomUUID`时只使用`getRandomValues`生成带正确版本/变体位的UUIDv4，缺少`subtle.digest`时使用本地SHA-256。随机数和文件摘要现在先于项目创建完成，任一本地前置条件失败都不会再留下空项目。标准`abc`和百万字节向量、原生优先、完整项目→上传→分片→完成链路均已加入测试；不存在`Math.random`或跳过文件/分片摘要的降级。
 - PR #129全部适用门禁通过并合并为`e0e7db432009030568b78a6cefc5176dd49f2f7c`；首次iOS作业只在固定XcodeGen下载遇到外部HTTP 618，失败作业重跑后Simulator编译与单元测试通过。main的CI、可审计PostgreSQL和五镜像供应链随后全部通过。新Web源digest为`sha256:ef4c01c0f97e11f65ec6ea6576c15ee02799e6d65b9f769e032165e53b0cff89`，来源提交、SBOM、SLSA、全Critical与可修复High/Critical门禁均已绑定；它仍只是待验证候选，不自动替换现场发布。
 - 新候选清单`uat-2026-12-01-http-upload-fix.json`只替换Web，继续复用现有PostgreSQL、API、Worker、AI Gateway和Ops固定digest与归档；清单LF字节SHA-256为`4c9da64028a0ab2a006e980739db08ec6b9160710f22761f2ea8251f8945a390`。离线归档大小、摘要和双Docker闭环仍由本分支CI生成，用户明确接受前不得下载到服务器、导入或激活。
+- PR #130首轮离线门禁失败关闭：Windows checkout把未声明属性的新旧发布JSON转为CRLF，固定基线摘要因此拒绝；Linux归档作业则证明连续Web增量缺少当前活动Web归档的固定基线证据。修复将全部`deploy/releases/*.json`强制为LF，并逐字固定已接受活动Web归档的`29,255,680`字节和SHA-256 `5fd398…6a36`；没有改写清单摘要、放宽归档校验或切换来源。
 - 该修复会改变Web镜像，必须按已冻结的普通增量发布协议形成新固定digest、离线归档和只替换Web的六镜像清单；现有服务器、数据库、网络、Nginx和活动发布在用户接受新候选前保持不变。
 - 本地验证：H5 Node单元测试`53 passed`，Playwright Chromium子路径与工作区E2E `10 passed`，UAT治理/变更方案专项`8 passed`，Ruff检查与195个Python文件格式检查通过；独立空SQLite完整升级至`20261022_0024`后迁移漂移为零。全量Python首次为`705 passed, 45 skipped`，唯一失败是Windows临时目录上既有Nginx回滚测试的原子替换偶发`PermissionError`，该用例独立重跑通过；PR #129的Linux、多平台与供应链门禁最终全部通过。
 - OPS-001Q开发开始时，目标服务器已完成固定合成PNG的真实OCR冒烟并推进到`ocr_smoke_verified`，随后`stage-nginx`成功且固定snippet暂存件通过权限和摘要检查；当时活动8077配置尚未修改。该历史断点已由本节首条记录的后续激活结果取代。

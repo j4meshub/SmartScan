@@ -113,6 +113,11 @@ def test_incremental_release_chain_validates_current_base_against_previous_relea
         base.base_release_manifest_sha256
         == hashlib.sha256(offline.ROOT_RELEASE_MANIFEST.read_bytes()).hexdigest()
     )
+    assert offline.BASE_WEB_ARCHIVE_SIZE == 29_255_680
+    assert (
+        offline.BASE_WEB_ARCHIVE_SHA256
+        == "5fd39852173415fe2e623b093fe3a0a30072cb53ea24234751ddf9a07a136a36"
+    )
 
 
 def test_release_rejects_tag_wrong_platform_and_path_injection(tmp_path: Path) -> None:
