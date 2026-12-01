@@ -23,7 +23,6 @@ GIB = 1024**3
 ROOT = Path(os.environ["GITHUB_WORKSPACE"])
 CANDIDATE_RELEASE = offline.load_release()
 BASE_RELEASE = offline.load_release(offline.BASE_RELEASE_MANIFEST)
-LINEAGE_RELEASE = offline.load_release(offline.ROOT_RELEASE_MANIFEST)
 CANDIDATE_ARCHIVES = offline.DOWNLOAD_ROOT / CANDIDATE_RELEASE.release_id
 BASE_ARCHIVES = offline.DOWNLOAD_ROOT / BASE_RELEASE.release_id
 INITIAL_RELEASE_MANIFEST = ROOT / "deploy/releases/uat-2026-11-24.json"
