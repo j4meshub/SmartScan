@@ -788,6 +788,24 @@ class Controller:
             return self._release_upload_root(value) / "release-manifest.json"
         return self.paths.upload_root / "release-manifest.json"
 
+    def _archive_release_root(self, release: dict[str, Any]) -> Path:
+        """解析本层归档目录；兼容工具完整上传到固定根目录的布局。"""
+
+        release_id = release.get("release_id")
+        value = str(release_id)
+        _require(RELEASE_ID.fullmatch(value) is not None, "release_id_invalid")
+        release_root = self.paths.upload_root / value
+        if release_root.exists() or release_root.is_symlink():
+            return self._release_upload_root(value)
+        root_manifest = self.paths.upload_root / "release-manifest.json"
+        uploaded_release = _load_json(
+            root_manifest,
+            policy=FixedFilePolicy.UPLOADED_RELEASE_DEPLOY_0600,
+            expected_deploy_uid=self.deploy_uid,
+        )
+        _require(uploaded_release == release, "release_upload_root_invalid")
+        return self.paths.upload_root
+
     def _archive_path(self, release: dict[str, Any], image: dict[str, Any]) -> Path:
         """按摘要绑定的发布谱系解析归档，不搜索或复制其他文件。"""
 
@@ -804,7 +822,7 @@ class Controller:
             release_id = str(current_release.get("release_id", ""))
             _require(release_id not in visited, "release_lineage_cycle")
             visited.add(release_id)
-            release_root = self._release_upload_root(release_id)
+            release_root = self._archive_release_root(current_release)
             changed = current_release.get("changed_services")
             _require(
                 isinstance(changed, list) and len(changed) == 1 and changed[0] in EXPECTED_SERVICES,

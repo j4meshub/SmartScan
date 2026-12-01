@@ -100,8 +100,8 @@ OPS-001Q已完成确定性Nginx激活和入口失败固定回滚。OPS-001R2修�
 
 | 资产 | SHA-256 |
 |---|---|
-| `deploy/ops/smartscan-uatctl` | `c3b7fed423fb0eceaa92beae4cfcd2b06c8618c21304dfc94a4995df056da157` |
-| `deploy/ops/smartscan_uatctl.py` | `a7d877c1b4d26565480f9a30b4aba73efa82422e39c20a9a687cea0399269270` |
+| `deploy/ops/smartscan-uatctl` | `3081158d01da4af5902462f8898cee56985fce7dbb88af0956d393c3d0913d4c` |
+| `deploy/ops/smartscan_uatctl.py` | `7449786c961ce6c791536e39277f277f413537ce8cda9f3a2e18636282f02087` |
 | `deploy/compose/docker-compose.uat.yml` | `01b5970c309074a19e5722c8ce2ae2a1a646b69cea6777b29140121cb1d76b37` |
 | `deploy/ops/smartscan_uat_validators.py`（不变） | `27916a63ea05c9fb149255b5ee63edc1bd43b1f4e26ec347266eef6026e0467b` |
 | `deploy/sudoers/smartscan-uatctl`（不变） | `081caf34e05798cc556e495728b6b88ce3b2318a3990ca4351d347a2ffcefef3` |

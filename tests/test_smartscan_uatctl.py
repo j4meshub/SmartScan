@@ -1121,6 +1121,21 @@ def test_archive_path_follows_digest_bound_incremental_release_lineage(tmp_path:
     )
 
 
+def test_archive_path_supports_exact_root_full_release_upload(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    release, _mapping = _incremental_fixture()
+    worker = next(item for item in release["images"] if item["service"] == "worker")
+    _write_json(paths.upload_root / "release-manifest.json", release)
+
+    assert controller._archive_path(release, worker) == paths.upload_root / worker["archive_name"]
+
+    drifted = json.loads(json.dumps(release))
+    drifted["images"][0]["local_tag"] = "smartscan-uat-postgres:sha256-aaaaaaaaaaaa"
+    with pytest.raises(uatctl.ControllerError, match="release_upload_root_invalid"):
+        controller._archive_path(drifted, worker)
+
+
 def test_archive_path_rejects_lineage_digest_drift_and_path_traversal(tmp_path: Path) -> None:
     paths = _paths(tmp_path)
     controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
@@ -1195,6 +1210,7 @@ def test_incremental_worker_activation_preserves_checkpoint_and_old_release(
     _write_candidate_json(paths.candidate_release, candidate)
     candidate_root = paths.upload_root / candidate["release_id"]
     candidate_root.mkdir()
+    candidate_root.chmod(0o700)
     _write_json(candidate_root / "release-map.json", mapping)
     worker = next(item for item in candidate["images"] if item["service"] == "worker")
     worker_record = next(item for item in mapping["images"] if item["service"] == "worker")
