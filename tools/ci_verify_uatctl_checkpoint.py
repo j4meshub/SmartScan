@@ -100,7 +100,7 @@ def prepare_incremental_upload(deploy_uid: int) -> None:
         (CANDIDATE_ARCHIVES / "release-manifest.json").read_text(encoding="utf-8")
     )
     for name in ("release-manifest.json", "release-map.json"):
-        shutil.copyfile(CANDIDATE_ARCHIVES / name, ARCHIVES / name)
+        shutil.copyfile(BASE_ARCHIVES / name, ARCHIVES / name)
 
     initial_root = ARCHIVES / initial["release_id"]
     initial_root.mkdir(mode=0o700)
@@ -117,18 +117,13 @@ def prepare_incremental_upload(deploy_uid: int) -> None:
         worker_root / worker_image["archive_name"],
     )
 
-    base_root = ARCHIVES / base["release_id"]
-    base_root.mkdir(mode=0o700)
-    os.chown(base_root, deploy_uid, deploy_uid)
-    for name in ("release-manifest.json", "release-map.json"):
-        shutil.copyfile(BASE_ARCHIVES / name, base_root / name)
     base_changed_service = base["changed_services"][0]
     base_changed_image = next(
         item for item in base["images"] if item["service"] == base_changed_service
     )
     shutil.copyfile(
         BASE_ARCHIVES / base_changed_image["archive_name"],
-        base_root / base_changed_image["archive_name"],
+        ARCHIVES / base_changed_image["archive_name"],
     )
 
     candidate_root = ARCHIVES / candidate["release_id"]
