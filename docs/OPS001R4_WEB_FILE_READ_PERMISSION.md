@@ -1,0 +1,20 @@
+# OPS-001R4 Web只读文件权限兼容修复
+
+## 现场证据与根因
+
+HTTP上传兼容Web激活后，用户重新上传的三组图片均完成了项目创建、上传会话、分片写入和完成确认；服务器日志依次返回`201/201/200/202`，业务文件也已由API/Worker以`10001:10001`写入固定数据目录。因此本次现象不是上传失败或图片丢失。
+
+页面内容请求随后稳定返回`403`。主Web的Nginx错误日志显示，内部`X-Accel-Redirect`读取固定业务文件时在`openat()`得到`Permission denied`。UAT数据根目录为`10001:10001 0750`，容器内主Web worker原为`101:101`且没有补充组；文件虽为`0644`，worker仍无法穿过数据根目录。
+
+## 最小权限修复
+
+- Web镜像确定性创建只读数据组`smartscan-data`，固定GID为`10001`；不改变镜像默认用户和主进程启动方式。
+- 主Web配置固定为`user nginx smartscan-data;`，worker继续使用UID`101`，主组切换为GID`10001`，只取得穿过`0750`数据根及读取既有只读挂载文件所需的最小权限。
+- Compose中的业务数据仍为只读bind mount；不修改宿主机目录所有者、模式、API/Worker身份、数据库、网络、Secret或共享Nginx。
+- `loopback-proxy`继续由Compose显式固定为`101:101`，使用独立配置，不挂载业务数据，也不取得数据组身份。
+
+## 自动化门禁
+
+Linux集成测试以真实`10001:10001`所有者和`0750`数据根启动主Web，要求鉴权后的内部文件发送、完整下载、Range、响应头和内部路径直访阻断全部通过；同时从`/proc`确认至少一个Nginx worker为`101:10001`。容器供应链测试还逐项验证固定组、主Web配置、单worker/PID/内存、非root代理配置、SBOM、SLSA、零Critical和零可修复High/Critical。
+
+修复只产生新的Web候选。PostgreSQL、API、Worker、AI Gateway和Ops保持现有固定digest；用户明确接受新Web digest、离线归档和六镜像清单后，才允许沿现有普通Web增量协议下载、上传、接受和激活。现有项目与图片保留原状，修复激活后可直接重新打开验证预览和Range，不自动写入`basic_uat_verified`。

@@ -238,12 +238,30 @@ jobs:
           -v "$RUNNER_TEMP/smartscan-tls:/etc/smartscan/staging/tls:ro"
           nginx:1.27-alpine nginx -t
       - name: 解析并启动内部文件发送集成环境
-        run: >-
-          docker compose
-          -f deploy/compose/docker-compose.nginx-test.yml
-          up -d --wait
+        run: |
+          fixture="$RUNNER_TEMP/smartscan-nginx-data"
+          mkdir -p "$fixture/fixture"
+          cp tests/fixtures/nginx-data/fixture/sample.bin "$fixture/fixture/sample.bin"
+          sudo chown -R 10001:10001 "$fixture"
+          sudo chmod 0750 "$fixture"
+          sudo chmod 0755 "$fixture/fixture"
+          sudo chmod 0644 "$fixture/fixture/sample.bin"
+          SMARTSCAN_NGINX_TEST_DATA_ROOT="$fixture" \
+            docker compose -f deploy/compose/docker-compose.nginx-test.yml up -d --wait
       - name: 验证 Nginx internal、Range 与直访阻断
-        run: python tools/verify_nginx_delivery.py
+        run: |
+          python tools/verify_nginx_delivery.py
+          cid="$(docker compose -f deploy/compose/docker-compose.nginx-test.yml ps -q nginx)"
+          docker exec "$cid" sh -eu -c '
+            matched=0
+            for status in /proc/[0-9]*/status; do
+              [ "$(awk "/^Name:/{print \$2}" "$status")" = nginx ] || continue
+              uid="$(awk "/^Uid:/{print \$2}" "$status")"
+              gid="$(awk "/^Gid:/{print \$2}" "$status")"
+              if [ "$uid" = 101 ] && [ "$gid" = 10001 ]; then matched=1; fi
+            done
+            [ "$matched" = 1 ]
+          '
       - name: 清理内部文件发送集成环境
         if: always()
         run: |

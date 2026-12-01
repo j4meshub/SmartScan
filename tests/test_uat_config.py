@@ -454,13 +454,17 @@ def test_web_nginx_uses_one_worker_and_proxy_has_fixed_internal_upstream() -> No
     root = Path(__file__).parents[1]
     web = (root / "deploy/nginx/nginx.conf").read_text(encoding="utf-8")
     proxy = (root / "deploy/nginx/loopback-proxy.conf").read_text(encoding="utf-8")
+    dockerfile = (root / "deploy/nginx/Dockerfile").read_text(encoding="utf-8")
 
-    assert web.startswith("worker_processes 1;\n")
+    assert web.startswith("user nginx smartscan-data;\nworker_processes 1;\n")
+    assert "user nginx smartscan-data;" in web
+    assert "addgroup -S -g 10001 smartscan-data" in dockerfile
     assert "worker_processes auto" not in web
     assert "worker_processes 1;" in proxy
     assert "listen 8080 default_server;" in proxy
     assert "server nginx:80;" in proxy
     assert "proxy_pass http://smartscan_internal_web;" in proxy
+    assert "user nginx smartscan-data;" not in proxy
     for temporary_path in (
         "client_body_temp_path /tmp/client_temp;",
         "proxy_temp_path /tmp/proxy_temp;",
@@ -469,6 +473,18 @@ def test_web_nginx_uses_one_worker_and_proxy_has_fixed_internal_upstream() -> No
         "scgi_temp_path /tmp/scgi_temp;",
     ):
         assert temporary_path in proxy
+
+
+def test_nginx_delivery_fixture_can_use_real_uat_traversal_contract() -> None:
+    root = Path(__file__).parents[1]
+    compose = yaml.safe_load(
+        (root / "deploy/compose/docker-compose.nginx-test.yml").read_text(encoding="utf-8")
+    )
+    mount = compose["services"]["nginx"]["volumes"][0]
+
+    assert mount == (
+        "${SMARTSCAN_NGINX_TEST_DATA_ROOT:-../../tests/fixtures/nginx-data}:/srv/smartscan/data:ro"
+    )
 
 
 def test_shared_nginx_template_is_limited_to_smartscan_path_and_loopback_upstream() -> None:

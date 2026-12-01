@@ -105,6 +105,8 @@ CI使用合成确认夹具，只证明规则可运行；夹具网段、摘要和
 7. `resume-basic-uat`校验既有门禁并启动PostgreSQL至健康后，在不可逆迁移前停止。`run-migrations`只允许固定`migrate`服务使用32 MiB `/tmp`内的`/tmp/smartscan-data`，不挂载真实业务目录；成功核对`20261022_0024`后才能再次续接API、两个CPU Worker与Web。AI Profile另行授权。
 8. 核心服务健康后先运行固定无网络真实OCR冒烟并取得独立`ocr_smoke_verified`；该门禁使用生产OCR适配器和固定合成输入，不写业务数据库。共享Nginx激活后，首页、API前缀、静态资源和Range自动检查只记录`shared_entry_verified`。
 9. 共同使用人使用自行保管的管理员密码，通过8077 `/smartscan/` 人工完成登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF导出和Range下载，并提交绑定当前发布及两份自动证据摘要的脱敏确认，才可记录`basic_uat_verified`。实时相机、企微和正式移动安全保持未通过。
+
+主Web的业务文件挂载始终只读。API和Worker以`10001:10001`创建文件，UAT数据根保持`0750`；Web镜像内的Nginx worker固定为UID`101`、数据只读组GID`10001`，只取得内部`X-Accel-Redirect`预览和下载所需的目录遍历/读取权限。loopback-proxy仍固定`101:101`且不挂载业务数据，不能复用主Web的数据读取能力。不得通过把宿主机数据根改成`0755`或给代理增加数据挂载来绕过权限门禁。
 10. 验收结束后停止UAT。默认保留后备文件取证；卸载后必须确认autoclear释放loop。任何清理都需独立授权，禁止通配符或把UAT目录转为生产。
 
 生产仍使用独立的`smartscan-prod`、100 GiB硬上限、数据库、网络、目录和Secret，不得从本文件直接推导生产部署。
