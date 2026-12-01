@@ -22,6 +22,7 @@
 - OPS-001R4只在Web镜像建立固定GID 10001的`smartscan-data`组，并使主Web worker固定为`101:10001`。业务数据仍只读挂载；loopback-proxy继续显式`101:101`、无数据挂载和Secret，不获得该读取能力。CI以真实`0750/10001:10001`目录完成X-Accel完整读取、Range、内部直访阻断及进程身份验证。
 - OPS-001R4本地门禁：Ruff检查与195个Python文件格式检查通过；全量Python`717 passed, 45 skipped`且覆盖率`87.74%`；H5 Node单元`53 passed`、Chromium E2E`10 passed`；独立临时SQLite完成全链升级至`20261022_0024`且迁移漂移为零。Windows本机没有Docker运行时，真实镜像组、Nginx进程身份和`0750`X-Accel读取等待PR Linux CI验证，不冒充本地通过。
 - PR #134全部适用检查通过并合并为`d7d3e3444a0ff981b38e7570b540584a3cc3d99d`；主线Web供应链已发布源固定digest`sha256:556a320a…7e75`并绑定同一来源提交。新清单`uat-2026-12-01-web-file-read-fix.json`以LF摘要`4c9da640…a390`的当前活动HTTP上传修复清单为基线，只改变Web；离线归档、平台内容链、双Docker和漏洞证据正在候选PR生成，尚未得到用户接受或部署。
+- OPS-001R4候选PR #135首轮离线作业在Docker 29导入前由`release_lineage_manifest_digest_mismatch`失败关闭。候选归档生成、离线复核和两类漏洞扫描均已通过；失败来自CI现场夹具只铺设“初始→Worker→当前基线→候选”，遗漏当前基线所引用的上一Web清单层。修复按`ROOT_RELEASE_MANIFEST`补齐固定摘要绑定的中间清单，不改控制器、服务器协议或内容门禁，并以专项`93 passed, 8 skipped`回归保护连续发布谱系。
 
 - PR #131全部适用CI通过并合并为`6e5e3ba8f67426cba30e6fb80269583b3027858c`；服务器随后只升级两个控制器文件，状态仍完整保留至`shared_entry_verified`。首次且唯一一次新候选`accept-release`以`archive_missing`失败关闭，没有导入镜像、切换活动映射、重启服务或改动Nginx。
 - 只读诊断证明所有制品均未丢失：当前活动Web归档位于其固定发布目录，五个初始归档继续位于上传根目录，当前Worker归档位于更早的`2026-11-26-worker-fix`固定目录且大小/摘要正确。原控制器仅能解析“当前服务变化目录”或“上传根目录”，无法表达连续增量发布中未变化服务的历史来源。
