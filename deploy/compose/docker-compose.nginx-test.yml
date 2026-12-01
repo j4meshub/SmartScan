@@ -20,6 +20,6 @@ services:
     image: smartscan-web:ci
     ports: ["127.0.0.1:18081:80"]
     volumes:
-      - ../../tests/fixtures/nginx-data:/srv/smartscan/data:ro
+      - ${SMARTSCAN_NGINX_TEST_DATA_ROOT:-../../tests/fixtures/nginx-data}:/srv/smartscan/data:ro
     depends_on:
       api: {condition: service_healthy}

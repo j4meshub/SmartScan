@@ -8,6 +8,12 @@ ARG LIBXML2_VERSION=2.13.9-r5
 # 使用apk list独立核验，避免绑定不同apk-tools版本的info文本格式。
 RUN apk add --no-cache --upgrade "libxml2=${LIBXML2_VERSION}"
 
+# 主 Web 的 Nginx worker 仍使用镜像内置 UID 101，但只通过固定补充组
+# 读取宿主机上由 API/Worker（10001:10001）创建的业务文件。数据目录在
+# Compose 中保持只读挂载；loopback-proxy 继续由 Compose 固定为 101:101，
+# 使用独立配置且不挂载业务数据。
+RUN addgroup -S -g 10001 smartscan-data
+
 LABEL org.opencontainers.image.title="SmartScan Web" \
       org.opencontainers.image.description="SmartScan H5、管理后台与内部文件发送入口"
 
