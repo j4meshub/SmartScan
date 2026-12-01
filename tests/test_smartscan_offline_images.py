@@ -103,11 +103,11 @@ def test_incremental_manifest_changes_only_web_and_pins_base_archives(tmp_path: 
         assert service in release.unchanged_archives
 
 
-def test_incremental_release_chain_validates_worker_base_against_root_release() -> None:
+def test_incremental_release_chain_validates_current_base_against_previous_release() -> None:
     base = offline.load_release(offline.BASE_RELEASE_MANIFEST)
     root = json.loads(offline.ROOT_RELEASE_MANIFEST.read_text(encoding="utf-8"))
 
-    assert base.changed_services == ("worker",)
+    assert base.changed_services == ("web",)
     assert base.base_release_id == root["release_id"]
     assert (
         base.base_release_manifest_sha256
@@ -539,7 +539,7 @@ def test_publish_network_contract_and_upload_set_are_fixed(tmp_path: Path) -> No
     assert offline._validate_publish_network(path) == value
     release = offline.load_release()
     assert offline._upload_names(release) == [
-        "smartscan-web-b231fa0446dc-linux-amd64.docker.tar",
+        "smartscan-web-ef4c01c0f97e-linux-amd64.docker.tar",
         "release-map.json",
         "release-manifest.json",
         "publish-network.json",
