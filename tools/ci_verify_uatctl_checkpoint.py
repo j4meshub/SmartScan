@@ -99,7 +99,13 @@ def prepare_incremental_upload(deploy_uid: int) -> None:
     candidate = json.loads(
         (CANDIDATE_ARCHIVES / "release-manifest.json").read_text(encoding="utf-8")
     )
-    shutil.copyfile(INITIAL_RELEASE_MANIFEST, ARCHIVES / "release-manifest.json")
+    for name in ("release-manifest.json", "release-map.json"):
+        shutil.copyfile(CANDIDATE_ARCHIVES / name, ARCHIVES / name)
+
+    initial_root = ARCHIVES / initial["release_id"]
+    initial_root.mkdir(mode=0o700)
+    os.chown(initial_root, deploy_uid, deploy_uid)
+    shutil.copyfile(INITIAL_RELEASE_MANIFEST, initial_root / "release-manifest.json")
 
     worker_root = ARCHIVES / worker_release["release_id"]
     worker_root.mkdir(mode=0o700)
