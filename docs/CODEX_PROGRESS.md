@@ -1,23 +1,28 @@
 # SmartScan 长任务进度
 
-更新时间：2026-11-30
+更新时间：2026-12-01
 
 ## 当前断点
 
 | 项目 | 当前值 |
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
-| 当前工作包 | `OPS-001Q` 共享Nginx激活闭环 |
-| 工作包状态 | 仓库实现与CI验证完成，PR #128待合并；活动Nginx、容器、数据库、网络和Secret均未修改 |
-| 当前分支 | `codex/ops-001q-nginx-activation` |
-| 最后验证基线 | 现场`core_started/core_verified/ocr_smoke_verified/nginx_staged`均已通过，18082仅回环HTTP 200；8077原配置未变、活动SmartScan snippet不存在，下一状态为`nginx_activated` |
-| 工作包提交 | `58e1115`、`aebc3d3` |
-| PR | `#128`，全部适用CI通过 |
-| 下一工作包 | PR与CI通过并合并后，只需一次人工升级控制器两文件；随后由固定状态机连续完成`nginx_activated → shared_entry_verified`，再交由用户执行基础业务UAT |
+| 当前工作包 | `OPS-001R` H5 HTTP上传加密兼容修复 |
+| 工作包状态 | 现场根因、仓库修复和本地适用门禁已完成，PR #129 CI进行中；尚未生成、接受或部署新Web制品 |
+| 当前分支 | `codex/ops-001r-h5-upload-crypto-compat` |
+| 最后验证基线 | 现场`shared_entry_verified`已通过；用户可登录并创建项目，但HTTP IP浏览器缺少`crypto.randomUUID`导致上传在创建上传会话前暂停，项目内没有页面。`basic_uat_verified`未写入 |
+| 工作包提交 | `85e2c88` |
+| PR | `#129`，CI进行中 |
+| 下一工作包 | PR全部适用CI通过并合并后，生成仅替换Web的固定digest/离线归档/发布清单，取得用户接受并受控增量部署，再从上传步骤继续基础UAT |
 
 ## 当前工作包进展
 
-- 目标服务器已完成固定合成PNG的真实OCR冒烟，模型为`PP-OCRv6-small-v1`，状态推进到`ocr_smoke_verified`；随后`stage-nginx`成功，固定snippet暂存件已通过权限和摘要检查。活动8077配置仍未修改。
+- OPS-001Q已通过固定状态机完成`nginx_activated`和`shared_entry_verified`：`/smartscan`为308、H5/静态资源/API/Range均通过，既有8077路由未被覆盖，18082继续只监听回环，核心服务保持健康。该自动入口证据没有写入`basic_uat_verified`。
+- 首次人工基础UAT中，用户成功登录并新建项目；选择图片上传时界面返回`globalThis.crypto.randomUUID is not a function`。调用顺序证明项目已创建，但幂等键尚未生成、上传会话和页面均未创建，所以项目为空；这不是文件丢失或Worker处理失败，也不能记录为上传通过。
+- OPS-001R保留原生Web Crypto优先路径；HTTP IP环境缺少`randomUUID`时只使用`getRandomValues`生成带正确版本/变体位的UUIDv4，缺少`subtle.digest`时使用本地SHA-256。随机数和文件摘要现在先于项目创建完成，任一本地前置条件失败都不会再留下空项目。标准`abc`和百万字节向量、原生优先、完整项目→上传→分片→完成链路均已加入测试；不存在`Math.random`或跳过文件/分片摘要的降级。
+- 该修复会改变Web镜像，必须按已冻结的普通增量发布协议形成新固定digest、离线归档和只替换Web的六镜像清单；现有服务器、数据库、网络、Nginx和活动发布在用户接受新候选前保持不变。
+- 本地验证：H5 Node单元测试`53 passed`，Playwright Chromium子路径与工作区E2E `10 passed`，UAT治理/变更方案专项`8 passed`，Ruff检查与195个Python文件格式检查通过；独立空SQLite完整升级至`20261022_0024`后迁移漂移为零。全量Python首次为`705 passed, 45 skipped`，唯一失败是Windows临时目录上既有Nginx回滚测试的原子替换偶发`PermissionError`，该用例独立重跑通过；PR #129继续执行完整Linux及多平台门禁。
+- OPS-001Q开发开始时，目标服务器已完成固定合成PNG的真实OCR冒烟并推进到`ocr_smoke_verified`，随后`stage-nginx`成功且固定snippet暂存件通过权限和摘要检查；当时活动8077配置尚未修改。该历史断点已由本节首条记录的后续激活结果取代。
 - 既有控制器依赖人工预装`nginx-activation.json`和`nginx-8077-server.updated.conf`，现场缺少两文件，因此OPS-001Q改为由控制器读取且只读取固定`/etc/nginx/sites-available/fastapi_8077.conf`，拒绝已有SmartScan路径或多个8077 server块，并确定性插入唯一固定include。原始、更新后、模板、目标权限和既有入口基线摘要写入root:root 0600激活计划，正文不出现在脱敏输出。
 - 激活只写固定server配置与固定snippet，先保存root:root 0600精确备份，再执行`nginx -t`和reload。激活命令失败会恢复备份；激活后的共享入口、API、静态资源、Range、指标拒绝、既有入口或核心健康任一失败，也会使用同一固定备份回滚、再次test/reload并撤销运行时状态，绝不restart或触碰其他location。
 - 状态机支持三类安全续接：重复执行已完成步骤只复核；失败回滚留下的正确备份可复用；配置/reload已落盘但状态写入前进程中断时，在固定摘要全部匹配后重新test/reload并续记。链接、硬链接、异常权限、摘要漂移、路径注入、18082/核心异常均失败关闭。
