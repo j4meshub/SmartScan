@@ -95,6 +95,7 @@ def prepare_incremental_upload(deploy_uid: int) -> None:
     os.chown(ARCHIVES, deploy_uid, deploy_uid)
     initial = json.loads(INITIAL_RELEASE_MANIFEST.read_text(encoding="utf-8"))
     worker_release = json.loads(WORKER_RELEASE_MANIFEST.read_text(encoding="utf-8"))
+    lineage_release = json.loads(offline.ROOT_RELEASE_MANIFEST.read_text(encoding="utf-8"))
     base = json.loads((BASE_ARCHIVES / "release-manifest.json").read_text(encoding="utf-8"))
     candidate = json.loads(
         (CANDIDATE_ARCHIVES / "release-manifest.json").read_text(encoding="utf-8")
@@ -116,6 +117,12 @@ def prepare_incremental_upload(deploy_uid: int) -> None:
         CANDIDATE_ARCHIVES / worker_image["archive_name"],
         worker_root / worker_image["archive_name"],
     )
+
+    lineage_root = ARCHIVES / lineage_release["release_id"]
+    assert lineage_root != worker_root, "CI发布谱系层不得与Worker增量层重合"
+    lineage_root.mkdir(mode=0o700)
+    os.chown(lineage_root, deploy_uid, deploy_uid)
+    shutil.copyfile(offline.ROOT_RELEASE_MANIFEST, lineage_root / "release-manifest.json")
 
     base_changed_service = base["changed_services"][0]
     base_changed_image = next(

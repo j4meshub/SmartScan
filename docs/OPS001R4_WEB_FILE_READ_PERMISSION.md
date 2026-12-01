@@ -18,3 +18,11 @@ HTTP上传兼容Web激活后，用户重新上传的三组图片均完成了项�
 Linux集成测试以真实`10001:10001`所有者和`0750`数据根启动主Web，要求鉴权后的内部文件发送、完整下载、Range、响应头和内部路径直访阻断全部通过；同时从`/proc`确认至少一个Nginx worker为`101:10001`。容器供应链测试还逐项验证固定组、主Web配置、单worker/PID/内存、非root代理配置、SBOM、SLSA、零Critical和零可修复High/Critical。
 
 修复只产生新的Web候选。PostgreSQL、API、Worker、AI Gateway和Ops保持现有固定digest；用户明确接受新Web digest、离线归档和六镜像清单后，才允许沿现有普通Web增量协议下载、上传、接受和激活。现有项目与图片保留原状，修复激活后可直接重新打开验证预览和Range，不自动写入`basic_uat_verified`。
+
+## 固定候选与发布基线
+
+仓库修复已由PR #134合并为提交`d7d3e3444a0ff981b38e7570b540584a3cc3d99d`。该提交发布的Web源固定引用为`ghcr.io/j4meshub/smartscan-web@sha256:556a320a41b536d6c5b17faf22cd6c984ea23177d00eb24fff128e3736d47e75`；SBOM与SLSA仍由同一主线供应链绑定。
+
+候选清单`uat-2026-12-01-web-file-read-fix.json`以当前已激活的`smartscan-uat-2026-12-01-http-upload-fix`及其LF摘要`4c9da640…a390`为唯一基线，只改变Web源引用、本地不可变Tag和离线归档名。离线归档大小、SHA-256、平台manifest、Config、Layer/diff ID、双Docker导入、X-Accel真实权限读取及漏洞结果必须全部由候选PR Linux CI产生；在这些证据和用户明确接受均完成前，不得下载、上传或部署到服务器。
+
+PR #135的最终离线门禁运行`46618798375`证明：候选清单LF SHA-256为`3e6e9d81e4ff33483bc4ad4feba791c9a1b7ed81d6f83de5b12ff02003d14600`；Web离线归档`smartscan-web-556a320a41b5-linux-amd64.docker.tar`为`29,255,680`字节、SHA-256 `361f6052fe442cfb8e29f3b099d57b0310792c2baed523f00ea4258d168b3c34`。`linux/amd64` manifest为`sha256:7757dfe28a9f4f0f018dfb10eaa2d34579b8100b2a98680f2da634544314d42e`，Config及预期image ID为`sha256:5b675f3dfb0b03e7a259fa027a273d10ab639a726e2774a200ea3bbf150698f9`，包含14个压缩Layer和14个RootFS diff ID。严格Critical、可修复High/Critical、Docker 29/containerd、独立无网络传统daemon、真实OCR、回环入口及完整连续发布状态机均通过；Config.User为空，主Web身份继续由镜像Nginx配置及Compose代理覆盖分别约束。

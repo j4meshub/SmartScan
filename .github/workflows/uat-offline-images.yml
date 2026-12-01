@@ -234,6 +234,15 @@ jobs:
           value=json.loads((offline.DOWNLOAD_ROOT/release.release_id/'release-map.json').read_text())
           for image in value['images']:
               print(f"{image['service']}：{image['archive_size']} 字节，sha256:{image['archive_sha256']}")
+              if image['service'] in release.changed_services:
+                  print(f"  源固定引用：{image['source']}")
+                  print(f"  平台manifest：{image['platform_manifest']}")
+                  print(f"  Config：{image['config_digest']}")
+                  print(f"  压缩Layer（{len(image['layers'])}）：{','.join(item['digest'] for item in image['layers'])}")
+                  print(f"  RootFS diff ID（{len(image['layers'])}）：{','.join(item['diff_id'] for item in image['layers'])}")
+                  print(f"  来源提交：{image['revision']}")
+                  print(f"  Config.User：{image['config_user']}")
+                  print(f"  预期image ID：{image['image_id']}")
           print(f"合计：{sum(item['archive_size'] for item in value['images'])} 字节")
           PY
       - name: 上传变化服务独立归档

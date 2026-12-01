@@ -97,6 +97,13 @@ def test_incremental_manifest_changes_only_web_and_pins_base_archives(tmp_path: 
     )
     candidate_images = {item["service"]: item for item in candidate["images"]}
     base_images = {item["service"]: item for item in base["images"]}
+    assert candidate_images["web"]["source"] == (
+        "ghcr.io/j4meshub/smartscan-web@sha256:"
+        "556a320a41b536d6c5b17faf22cd6c984ea23177d00eb24fff128e3736d47e75"
+    )
+    assert candidate_images["web"]["expected_revision"] == (
+        "d7d3e3444a0ff981b38e7570b540584a3cc3d99d"
+    )
     assert candidate_images["web"] != base_images["web"]
     for service in set(base_images) - {"web"}:
         assert candidate_images[service] == base_images[service]
@@ -116,7 +123,7 @@ def test_incremental_release_chain_validates_current_base_against_previous_relea
     assert offline.BASE_WEB_ARCHIVE_SIZE == 29_255_680
     assert (
         offline.BASE_WEB_ARCHIVE_SHA256
-        == "5fd39852173415fe2e623b093fe3a0a30072cb53ea24234751ddf9a07a136a36"
+        == "0349391f06e9d6441bb6129cef5a42caed3a71dfbc562c88e3d78f60488b9448"
     )
 
 
@@ -124,6 +131,7 @@ def test_incremental_docker_checkpoint_uses_current_manifest_chain() -> None:
     script = (offline.ROOT / "tools" / "ci_verify_uatctl_checkpoint.py").read_text(encoding="utf-8")
     assert "CANDIDATE_RELEASE = offline.load_release()" in script
     assert "BASE_RELEASE = offline.load_release(offline.BASE_RELEASE_MANIFEST)" in script
+    assert "shutil.copyfile(offline.ROOT_RELEASE_MANIFEST" in script
     assert "smartscan-uat-2026-11-30-web-security-fix" not in script
     assert "smartscan-uat-2026-11-26-worker-fix" not in script
 
@@ -552,7 +560,7 @@ def test_publish_network_contract_and_upload_set_are_fixed(tmp_path: Path) -> No
     assert offline._validate_publish_network(path) == value
     release = offline.load_release()
     assert offline._upload_names(release) == [
-        "smartscan-web-ef4c01c0f97e-linux-amd64.docker.tar",
+        "smartscan-web-556a320a41b5-linux-amd64.docker.tar",
         "release-map.json",
         "release-manifest.json",
         "publish-network.json",
