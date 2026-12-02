@@ -8,12 +8,12 @@
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
 | 当前工作包 | `OPS-001R5` Web OpenSSL运行包安全更新 |
-| 工作包状态 | 进行中：最新漏洞证据失败关闭，仓库固定安全更新与CI复核中 |
+| 工作包状态 | 候选待接受：安全更新与完整离线CI通过，未下载或部署 |
 | 当前分支 | `codex/ops-001r5-web-openssl-release` |
-| 最后验证基线 | R4新Web已原子激活并恢复`shared_entry_verified`，现有项目与文件保持不变；PR #136最新扫描发现2个可修复High，R5替代候选完成前暂停继续业务UAT |
+| 最后验证基线 | 现场仍为R4发布并保持`shared_entry_verified`，现有项目与文件不变；R5替代Web已通过完整供应链与离线门禁，等待共同使用人明确接受 |
 | 工作包提交 | R4权限修复`d7d3e3444a0ff981b38e7570b540584a3cc3d99d`；R4候选`66e9a30b344a510e3c2b945b97dd42f9aa4960bc`；R5修复`6f3fa6558f938f0da3a791d7bbc66937565ed60d` |
-| PR | `#129`至`#136`已合并；R5固定离线候选PR待创建 |
-| 下一工作包 | 完成只替换Web的R5离线归档、双Docker和漏洞门禁；用户明确接受固定digest、归档和清单前，不下载到服务器或替换现场发布 |
+| PR | `#129`至`#136`已合并；`#137`候选验证全部通过，等待合并 |
+| 下一工作包 | 共同使用人明确接受R5固定Web、归档和清单后，才可自动准备制品并按既有普通Web增量协议受控激活；接受前不下载或修改服务器 |
 
 ## 当前工作包进展
 
@@ -22,6 +22,7 @@
 - PR #136校正精确版本后19项检查全部通过并合并为`6f3fa6558f938f0da3a791d7bbc66937565ed60d`；main的18项构建、扫描和发布检查全部通过。新Web源固定digest为`sha256:c87580d99441003b8131c6a2bf9dfb0ff2fa5206d2794d4ae0b1f1668a13a882`，来源提交、SBOM和SLSA由同一供应链绑定。新候选清单`uat-2026-12-02-web-openssl-fix.json`以R4已激活清单为唯一基线，只改变Web，LF SHA-256为`10273aa8ba5917ef57f15507ce1b64a4b966cfa82f2bef762f3236ac939e87e3`；归档及运行时内容链等待本候选PR Linux CI生成。
 - PR #137首轮Docker 29离线状态机以`release_lineage_manifest_digest_mismatch`失败关闭。候选归档生成、离线复核、两类漏洞扫描和真实OCR均已先行通过；失败来自CI夹具只铺设一层历史清单，无法表达合法的“R5→R4→R3→安全Web→Worker→初始”摘要链，控制器按设计拒绝而没有放宽内容门禁。
 - 离线工具现从仓库审核清单集合按每层`base_release_id`与`base_release_manifest_sha256`解析完整祖先链；CI逐层复制固定原始清单字节，拒绝重复release ID、循环、深度超限和摘要漂移。控制器、服务器协议、归档内容、发布清单和已激活现场均不改变。首轮Android失败发生在Gradle外部制品抓取层，待本修复推送后由同一CI重新确认。
+- PR #137修复后23项检查全部通过，Android外部制品抓取也在新一轮正常完成。新Web `linux/amd64` manifest为`sha256:8dfb5e54…26ce`，Config/运行时image ID为`sha256:89d54cb9…a30c`，14个压缩Layer和14个RootFS diff ID逐项绑定；归档`smartscan-web-c87580d99441-linux-amd64.docker.tar`为`31,846,400`字节、SHA-256 `ec390c5387f6d359af614c9f40fe3ee3588b33f4936741ec95782e3bb7f4a8b0`，六归档合计`995,880,960`字节。严格Critical、可修复High/Critical、Docker 29/containerd、传统隔离daemon、真实OCR、X-Accel/Range、回环入口、AI关闭及无Registry均通过；清单LF SHA-256继续为`10273aa8…e3`。这些证据只使候选具备提交用户接受的条件。
 
 - 人工UAT再次上传后，浏览器上传页正常关闭。服务器脱敏日志证明三组请求均完成`项目201 → 上传会话201 → 分片200 → 完成202`，固定业务目录中存在API/Worker创建的页面文件；因此不得把项目页403描述为上传失败、空项目或文件丢失。
 - 主Web对页面内容的内部发送稳定返回403，错误为`openat(...): Permission denied`。现场权限为数据根`10001:10001 0750`、文件`10001:10001 0644`，而Nginx worker为`101:101`且无补充组；根因是目录遍历权限，不涉及API鉴权、数据库、Worker处理、共享8077或回环代理。

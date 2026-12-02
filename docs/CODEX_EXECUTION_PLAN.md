@@ -209,7 +209,7 @@ M8 门禁：所有 Provider 关闭或故障时不影响扫描、净化、扫书�
 | `OPS-001R2` 已验证共享入口上的Web普通增量续接 | 已完成 | OPS-001R、`shared_entry_verified`现场断点 | PR #131已合并；允许已完成核心与共享入口验证的单Web候选受控热更新，成功后只使发布绑定的共享入口/基础UAT证据失效并停在`verify-uat` |
 | `OPS-001R3` 增量发布归档谱系解析 | 完成 | OPS-001R2、历史Worker/Web增量归档 | PR #132已合并；控制器按`base_release_id`和清单SHA-256有限追溯归档来源，兼容初始根目录布局并拒绝路径穿越、循环、摘要和镜像漂移。目标服务器已升级、接受并激活HTTP上传兼容Web，随后重新通过`shared_entry_verified` |
 | `OPS-001R4` Web只读文件权限兼容修复 | 完成，等待业务复验 | OPS-001R3、人工UAT的X-Accel 403证据 | 固定只读组修复及新Web候选全部门禁通过；用户明确接受后，按需制品重新验证、上传并由现有控制器完成单Web原子激活。共享入口已复验，现有项目和文件保留，仍须人工验证预览、处理、导出和Range后才能完成基础UAT |
-| `OPS-001R5` Web OpenSSL运行包安全更新 | 进行中 | OPS-001R4、PR #136最新漏洞库证据 | 已部署R4候选的后续重建扫描发现`libcrypto3/libssl3 3.5.9-r1`存在2个可修复High；最低修复线为`3.5.9-r2`，当前固定仓库只提供更高的`3.5.10-r0`并按该精确版本核验。不得忽略、改级或自动替换现场digest，新候选须重新通过供应链并由用户接受 |
+| `OPS-001R5` Web OpenSSL运行包安全更新 | 候选待接受 | OPS-001R4、PR #136最新漏洞库证据 | 已部署R4候选的后续重建扫描发现`libcrypto3/libssl3 3.5.9-r1`存在2个可修复High；固定`3.5.10-r0`的新Web已通过精确版本、零Critical、零可修复High、双Docker、X-Accel和真实OCR门禁。只替换Web的固定候选仍须用户明确接受，不自动替换现场digest |
 | `OPS-001` 共享主机验收栈 | 等待人工验收 | GOV-005, OPS-000, OPS-001A, OPS-001B, OPS-001C, OPS-001D, OPS-001E, OPS-001F, OPS-001G, OPS-001I, OPS-001J, OPS-001K, OPS-001L, OPS-001M, OPS-001N, OPS-001O, OPS-001P, OPS-001P1, OPS-001P2, OPS-001Q, OPS-001R, OPS-001R2, OPS-001R3, OPS-001R4, OPS-001R5, OPS-REG-003B, OCR-002, M3 | loop、OCR模型、配置、四网、数据库、迁移、核心服务、18082、真实OCR和共享入口均已通过，AI关闭。R4上传及文件读取修复已激活且数据保留；最新漏洞证据要求先完成R5固定Web替换，再继续人工预览、CPU处理、OCR非空、JPG/PDF导出及Range，证据完整前不得记录`basic_uat_verified` |
 | `OPS-002A` 内网/VPN HTTPS 入口 | 未开始 | OPS-001 基础 UAT 通过 | 基础 HTTP UAT 通过后再配置内部域名和可信 HTTPS；用于 `getUserMedia` 实时相机、企业微信和正式移动端安全验收。不占用主机80/443，不覆盖共享 Nginx 全局配置 |
 | `OPS-002B` 公网或零信任入口 | 阻塞 | OPS-002A、公司公网访问决策 | 后续非 VPN 移动使用独立立项；即使开放产品入口，也不重新暴露 AI 媒体下载路由 |

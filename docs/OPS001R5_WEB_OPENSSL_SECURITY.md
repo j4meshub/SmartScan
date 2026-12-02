@@ -25,3 +25,7 @@ Web运行镜像继续使用审核过的固定基础镜像，并精确安装：
 候选清单`uat-2026-12-02-web-openssl-fix.json`以已激活R4清单`uat-2026-12-01-web-file-read-fix.json`及其LF摘要`3e6e9d81…4600`为唯一基线，只改变Web源、不可变本地Tag和归档名；清单自身LF SHA-256为`10273aa8ba5917ef57f15507ce1b64a4b966cfa82f2bef762f3236ac939e87e3`。平台manifest、Config、Layer/diff ID、归档大小与摘要仍必须由候选PR Linux CI生成，不能从源digest推测。
 
 首次候选CI的Docker 29状态机在读取更深历史发布时正确拒绝缺失谱系层。修复只让离线工具从仓库审核清单集合按每层固定摘要返回完整祖先链，并让CI复制这些原始清单字节；不修改控制器、不搜索任意服务器路径，也不放宽归档或镜像身份门禁。
+
+PR #137最终运行`46796289596`的23项检查全部通过。Web `linux/amd64` manifest为`sha256:8dfb5e54b87f38532d245243b905bd440c4127eac824754aa4d48b6c877926ce`，Config和预期运行时image ID为`sha256:89d54cb900d4715e557e8482fe8b41885f4899a7aba4ab1fd4397aaea35aa30c`，包含14个压缩Layer与14个RootFS diff ID；来源revision逐字等于`6f3fa6558f938f0da3a791d7bbc66937565ed60d`。
+
+离线归档`smartscan-web-c87580d99441-linux-amd64.docker.tar`为`31,846,400`字节、SHA-256 `ec390c5387f6d359af614c9f40fe3ee3588b33f4936741ec95782e3bb7f4a8b0`，六归档合计`995,880,960`字节。严格Critical、可修复High/Critical、Docker 29/containerd、传统隔离daemon、真实OCR、X-Accel/Range、回环入口、AI关闭和无Registry均通过。候选尚未被用户接受，未下载到本机候选目录、未上传或修改服务器。
