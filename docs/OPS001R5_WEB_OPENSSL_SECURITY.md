@@ -28,4 +28,12 @@ Web运行镜像继续使用审核过的固定基础镜像，并精确安装：
 
 PR #137最终运行`46796289596`的23项检查全部通过。Web `linux/amd64` manifest为`sha256:8dfb5e54b87f38532d245243b905bd440c4127eac824754aa4d48b6c877926ce`，Config和预期运行时image ID为`sha256:89d54cb900d4715e557e8482fe8b41885f4899a7aba4ab1fd4397aaea35aa30c`，包含14个压缩Layer与14个RootFS diff ID；来源revision逐字等于`6f3fa6558f938f0da3a791d7bbc66937565ed60d`。
 
-离线归档`smartscan-web-c87580d99441-linux-amd64.docker.tar`为`31,846,400`字节、SHA-256 `ec390c5387f6d359af614c9f40fe3ee3588b33f4936741ec95782e3bb7f4a8b0`，六归档合计`995,880,960`字节。严格Critical、可修复High/Critical、Docker 29/containerd、传统隔离daemon、真实OCR、X-Accel/Range、回环入口、AI关闭和无Registry均通过。候选尚未被用户接受，未下载到本机候选目录、未上传或修改服务器。
+离线归档`smartscan-web-c87580d99441-linux-amd64.docker.tar`为`31,846,400`字节、SHA-256 `ec390c5387f6d359af614c9f40fe3ee3588b33f4936741ec95782e3bb7f4a8b0`，六归档合计`995,880,960`字节。严格Critical、可修复High/Critical、Docker 29/containerd、传统隔离daemon、真实OCR、X-Accel/Range、回环入口、AI关闭和无Registry均通过。
+
+## 接受与受控激活
+
+共同使用人于2026-12-02明确接受上述Web、归档和清单。PR #137合并为`9b567a897423f41258a1ac51bb7d4855d113300f`；main按需运行`46801032605`重新生成相同内容并通过全部离线门禁。本机工具完成固定Artifact下载、完整内容链复核及仓库外上传，没有把归档、内部配置或Secret提交Git。
+
+统一控制器登记发布`smartscan-uat-2026-12-02-web-openssl-fix`后，一次`resume-basic-uat`只替换主Web与loopback-proxy并停在入口复验；一次`verify-uat`重新通过既有8077共享入口。最终活动Web不可变Tag为`smartscan-uat-web:sha256-c87580d99441`，主Web和代理健康，PostgreSQL、API及两个CPU Worker保持原容器，18082与8077均返回200。数据库、迁移、四张网络、Nginx配置、其他五镜像及历史回滚证据未改变。
+
+该自动验证只恢复`shared_entry_verified`，不写入`basic_uat_verified`。用户仍须实际验证预览、CPU处理、OCR非空、JPG/PDF导出与Range下载；HTTP环境不构成实时相机、企业微信或正式移动端网络安全验收。
