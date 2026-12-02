@@ -111,15 +111,22 @@ def test_incremental_manifest_changes_only_web_and_pins_base_archives(tmp_path: 
 
 
 def test_incremental_release_chain_validates_current_base_against_previous_release() -> None:
+    candidate_lineage = offline.release_lineage_paths()
     base = offline.load_release(offline.BASE_RELEASE_MANIFEST)
-    root = json.loads(offline.ROOT_RELEASE_MANIFEST.read_text(encoding="utf-8"))
+    lineage = offline.release_lineage_paths(offline.BASE_RELEASE_MANIFEST)
+    root = json.loads(lineage[0].read_text(encoding="utf-8"))
 
+    assert candidate_lineage[0] == offline.BASE_RELEASE_MANIFEST
+    assert candidate_lineage[1:] == lineage
     assert base.changed_services == ("web",)
     assert base.base_release_id == root["release_id"]
-    assert (
-        base.base_release_manifest_sha256
-        == hashlib.sha256(offline.ROOT_RELEASE_MANIFEST.read_bytes()).hexdigest()
-    )
+    assert base.base_release_manifest_sha256 == hashlib.sha256(lineage[0].read_bytes()).hexdigest()
+    assert [json.loads(path.read_text(encoding="utf-8"))["release_id"] for path in lineage] == [
+        "smartscan-uat-2026-12-01-http-upload-fix",
+        "smartscan-uat-2026-11-30-web-security-fix",
+        "smartscan-uat-2026-11-26-worker-fix",
+        "smartscan-uat-2026-11-24",
+    ]
     assert offline.BASE_WEB_ARCHIVE_SIZE == 29_255_680
     assert (
         offline.BASE_WEB_ARCHIVE_SHA256
@@ -131,7 +138,8 @@ def test_incremental_docker_checkpoint_uses_current_manifest_chain() -> None:
     script = (offline.ROOT / "tools" / "ci_verify_uatctl_checkpoint.py").read_text(encoding="utf-8")
     assert "CANDIDATE_RELEASE = offline.load_release()" in script
     assert "BASE_RELEASE = offline.load_release(offline.BASE_RELEASE_MANIFEST)" in script
-    assert "shutil.copyfile(offline.ROOT_RELEASE_MANIFEST" in script
+    assert "offline.release_lineage_paths(offline.BASE_RELEASE_MANIFEST)" in script
+    assert "offline.ROOT_RELEASE_MANIFEST" not in script
     assert "smartscan-uat-2026-11-30-web-security-fix" not in script
     assert "smartscan-uat-2026-11-26-worker-fix" not in script
 

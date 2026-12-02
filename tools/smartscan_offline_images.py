@@ -32,7 +32,20 @@ ROOT = Path(__file__).resolve().parents[1]
 RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-12-02-web-openssl-fix.json"
 WITHDRAWN_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-27-web-loopback.json"
 BASE_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-12-01-web-file-read-fix.json"
-ROOT_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-12-01-http-upload-fix.json"
+INITIAL_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-24.json"
+WORKER_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-26-worker-fix.json"
+SECURITY_WEB_RELEASE_MANIFEST = (
+    ROOT / "deploy" / "releases" / "uat-2026-11-30-web-security-fix.json"
+)
+HTTP_UPLOAD_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-12-01-http-upload-fix.json"
+AUDITED_RELEASE_MANIFESTS = (
+    INITIAL_RELEASE_MANIFEST,
+    WORKER_RELEASE_MANIFEST,
+    SECURITY_WEB_RELEASE_MANIFEST,
+    HTTP_UPLOAD_RELEASE_MANIFEST,
+    BASE_RELEASE_MANIFEST,
+    RELEASE_MANIFEST,
+)
 DOWNLOAD_ROOT = ROOT / ".smartscan-offline-transfer" / "images"
 WORKFLOW_FILE = "uat-offline-images.yml"
 GITHUB_REPOSITORY = "j4meshub/SmartScan"
@@ -141,11 +154,39 @@ def _resolve_base_manifest(document: dict[str, Any]) -> Path:
     """按仓库审核过的固定发布链解析增量基线，禁止跳过或自引用。"""
 
     base_release_id = document.get("base_release_id")
-    for path in (BASE_RELEASE_MANIFEST, ROOT_RELEASE_MANIFEST):
+    matches: list[Path] = []
+    for path in AUDITED_RELEASE_MANIFESTS:
         candidate = _safe_json(path.read_bytes(), "base_release_manifest_invalid")
         if candidate.get("release_id") == base_release_id:
-            return path
-    raise OfflineImageError("base_release_id_invalid")
+            matches.append(path)
+    _require(len(matches) == 1, "base_release_id_invalid")
+    return matches[0]
+
+
+def release_lineage_paths(path: Path = RELEASE_MANIFEST) -> tuple[Path, ...]:
+    """按每层固定摘要返回完整祖先链，供CI装配服务器等价发布谱系。"""
+
+    current = path
+    result: list[Path] = []
+    visited: set[str] = set()
+    for _depth in range(16):
+        raw = current.read_bytes()
+        document = _safe_json(raw, "release_manifest_invalid")
+        release_id = str(document.get("release_id", ""))
+        _require(release_id and release_id not in visited, "release_lineage_cycle")
+        visited.add(release_id)
+        if document.get("schema_version") == "1.0":
+            return tuple(result)
+        _require(document.get("schema_version") == "1.1", "release_lineage_schema_invalid")
+        base_path = _resolve_base_manifest(document)
+        base_raw = base_path.read_bytes()
+        _require(
+            document.get("base_release_manifest_sha256") == hashlib.sha256(base_raw).hexdigest(),
+            "release_lineage_manifest_digest_mismatch",
+        )
+        result.append(base_path)
+        current = base_path
+    raise OfflineImageError("release_lineage_depth_exceeded")
 
 
 def load_release(path: Path = RELEASE_MANIFEST) -> ReleaseSpec:

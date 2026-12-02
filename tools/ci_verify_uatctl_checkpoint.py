@@ -95,7 +95,6 @@ def prepare_incremental_upload(deploy_uid: int) -> None:
     os.chown(ARCHIVES, deploy_uid, deploy_uid)
     initial = json.loads(INITIAL_RELEASE_MANIFEST.read_text(encoding="utf-8"))
     worker_release = json.loads(WORKER_RELEASE_MANIFEST.read_text(encoding="utf-8"))
-    lineage_release = json.loads(offline.ROOT_RELEASE_MANIFEST.read_text(encoding="utf-8"))
     base = json.loads((BASE_ARCHIVES / "release-manifest.json").read_text(encoding="utf-8"))
     candidate = json.loads(
         (CANDIDATE_ARCHIVES / "release-manifest.json").read_text(encoding="utf-8")
@@ -118,11 +117,16 @@ def prepare_incremental_upload(deploy_uid: int) -> None:
         worker_root / worker_image["archive_name"],
     )
 
-    lineage_root = ARCHIVES / lineage_release["release_id"]
-    assert lineage_root != worker_root, "CI发布谱系层不得与Worker增量层重合"
-    lineage_root.mkdir(mode=0o700)
-    os.chown(lineage_root, deploy_uid, deploy_uid)
-    shutil.copyfile(offline.ROOT_RELEASE_MANIFEST, lineage_root / "release-manifest.json")
+    fixed_roots = {initial["release_id"], worker_release["release_id"]}
+    for lineage_path in offline.release_lineage_paths(offline.BASE_RELEASE_MANIFEST):
+        lineage_release = json.loads(lineage_path.read_text(encoding="utf-8"))
+        if lineage_release["release_id"] in fixed_roots:
+            continue
+        lineage_root = ARCHIVES / lineage_release["release_id"]
+        assert not lineage_root.exists(), "CI发布谱系不得包含重复release ID"
+        lineage_root.mkdir(mode=0o700)
+        os.chown(lineage_root, deploy_uid, deploy_uid)
+        shutil.copyfile(lineage_path, lineage_root / "release-manifest.json")
 
     base_changed_service = base["changed_services"][0]
     base_changed_image = next(

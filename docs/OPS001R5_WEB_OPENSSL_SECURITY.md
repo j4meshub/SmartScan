@@ -23,3 +23,5 @@ Web运行镜像继续使用审核过的固定基础镜像，并精确安装：
 仓库修复由PR #136合并为提交`6f3fa6558f938f0da3a791d7bbc66937565ed60d`，对应Web源固定引用为`ghcr.io/j4meshub/smartscan-web@sha256:c87580d99441003b8131c6a2bf9dfb0ff2fa5206d2794d4ae0b1f1668a13a882`。main供应链构建、两类漏洞扫描、SBOM和SLSA全部通过。
 
 候选清单`uat-2026-12-02-web-openssl-fix.json`以已激活R4清单`uat-2026-12-01-web-file-read-fix.json`及其LF摘要`3e6e9d81…4600`为唯一基线，只改变Web源、不可变本地Tag和归档名；清单自身LF SHA-256为`10273aa8ba5917ef57f15507ce1b64a4b966cfa82f2bef762f3236ac939e87e3`。平台manifest、Config、Layer/diff ID、归档大小与摘要仍必须由候选PR Linux CI生成，不能从源digest推测。
+
+首次候选CI的Docker 29状态机在读取更深历史发布时正确拒绝缺失谱系层。修复只让离线工具从仓库审核清单集合按每层固定摘要返回完整祖先链，并让CI复制这些原始清单字节；不修改控制器、不搜索任意服务器路径，也不放宽归档或镜像身份门禁。
