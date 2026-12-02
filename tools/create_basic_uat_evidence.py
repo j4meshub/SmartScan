@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """从控制器公开的非敏感绑定生成基础UAT人工验收记录。"""
 
 from __future__ import annotations

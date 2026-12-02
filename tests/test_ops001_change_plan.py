@@ -40,13 +40,9 @@ def test_ops001_candidate_evidence_is_complete_and_acceptance_is_recorded() -> N
     assert "`OPS-REG-003B` 可审计PostgreSQL 17运行镜像 | 完成" in plan
     assert "`OPS-001D` 应用部署前最终只读预检 | 完成" in plan
     assert any(
-        f"`OPS-001S` 基础UAT证据绑定与完成门禁 | {status}" in plan
-        for status in ("进行中", "完成")
+        f"`OPS-001S` 基础UAT证据绑定与完成门禁 | {status}" in plan for status in ("进行中", "完成")
     )
-    assert any(
-        f"`OPS-001` 共享主机验收栈 | {status}" in plan
-        for status in ("进行中", "完成")
-    )
+    assert any(f"`OPS-001` 共享主机验收栈 | {status}" in plan for status in ("进行中", "完成"))
     assert "basic_uat_verified" in plan
     assert "192.168." not in evidence
 
