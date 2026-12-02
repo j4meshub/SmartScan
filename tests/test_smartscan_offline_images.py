@@ -99,10 +99,10 @@ def test_incremental_manifest_changes_only_web_and_pins_base_archives(tmp_path: 
     base_images = {item["service"]: item for item in base["images"]}
     assert candidate_images["web"]["source"] == (
         "ghcr.io/j4meshub/smartscan-web@sha256:"
-        "556a320a41b536d6c5b17faf22cd6c984ea23177d00eb24fff128e3736d47e75"
+        "c87580d99441003b8131c6a2bf9dfb0ff2fa5206d2794d4ae0b1f1668a13a882"
     )
     assert candidate_images["web"]["expected_revision"] == (
-        "d7d3e3444a0ff981b38e7570b540584a3cc3d99d"
+        "6f3fa6558f938f0da3a791d7bbc66937565ed60d"
     )
     assert candidate_images["web"] != base_images["web"]
     for service in set(base_images) - {"web"}:
@@ -123,7 +123,7 @@ def test_incremental_release_chain_validates_current_base_against_previous_relea
     assert offline.BASE_WEB_ARCHIVE_SIZE == 29_255_680
     assert (
         offline.BASE_WEB_ARCHIVE_SHA256
-        == "0349391f06e9d6441bb6129cef5a42caed3a71dfbc562c88e3d78f60488b9448"
+        == "361f6052fe442cfb8e29f3b099d57b0310792c2baed523f00ea4258d168b3c34"
     )
 
 
@@ -560,7 +560,7 @@ def test_publish_network_contract_and_upload_set_are_fixed(tmp_path: Path) -> No
     assert offline._validate_publish_network(path) == value
     release = offline.load_release()
     assert offline._upload_names(release) == [
-        "smartscan-web-556a320a41b5-linux-amd64.docker.tar",
+        "smartscan-web-c87580d99441-linux-amd64.docker.tar",
         "release-map.json",
         "release-manifest.json",
         "publish-network.json",
