@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -36,6 +37,8 @@ def test_create_generates_release_bound_privacy_preserving_attestation(tmp_path:
     evidence = json.loads(output.read_text(encoding="utf-8"))
     assert result["status"] == "passed"
     assert result["secrets_included"] is False
+    assert result["evidence_sha256"] == hashlib.sha256(output.read_bytes()).hexdigest()
+    assert b"\r\n" not in output.read_bytes()
     assert evidence["checks"] == {
         "cpu_processing_completed": True,
         "jpg_export": True,
