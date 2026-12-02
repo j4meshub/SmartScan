@@ -81,7 +81,7 @@ def test_images_use_audited_security_update_strategy() -> None:
     assert "NGINX_BASE_IMAGE=nginx:1.27-alpine" not in workflow + ci_workflow
     assert "apk upgrade --no-cache" not in nginx_dockerfile
     assert "LIBXML2_VERSION=2.13.9-r5" in nginx_dockerfile
-    assert "OPENSSL_RUNTIME_VERSION=3.5.9-r2" in nginx_dockerfile
+    assert "OPENSSL_RUNTIME_VERSION=3.5.10-r0" in nginx_dockerfile
     assert "libxml2=${LIBXML2_VERSION}" in nginx_dockerfile
     assert "libcrypto3=${OPENSSL_RUNTIME_VERSION}" in nginx_dockerfile
     assert "libssl3=${OPENSSL_RUNTIME_VERSION}" in nginx_dockerfile
