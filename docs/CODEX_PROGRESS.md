@@ -8,12 +8,12 @@
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
 | 当前工作包 | `OPS-001R5` Web OpenSSL运行包安全更新 |
-| 工作包状态 | 候选待接受：安全更新与完整离线CI通过，未下载或部署 |
-| 当前分支 | `codex/ops-001r5-web-openssl-release` |
-| 最后验证基线 | 现场仍为R4发布并保持`shared_entry_verified`，现有项目与文件不变；R5替代Web已通过完整供应链与离线门禁，等待共同使用人明确接受 |
-| 工作包提交 | R4权限修复`d7d3e3444a0ff981b38e7570b540584a3cc3d99d`；R4候选`66e9a30b344a510e3c2b945b97dd42f9aa4960bc`；R5修复`6f3fa6558f938f0da3a791d7bbc66937565ed60d` |
-| PR | `#129`至`#136`已合并；`#137`候选验证全部通过，等待合并 |
-| 下一工作包 | 共同使用人明确接受R5固定Web、归档和清单后，才可自动准备制品并按既有普通Web增量协议受控激活；接受前不下载或修改服务器 |
+| 工作包状态 | 完成：R5安全Web已受控激活并重新通过共享入口，等待用户继续基础业务UAT |
+| 当前分支 | `codex/ops-001r5-web-openssl-deployment` |
+| 最后验证基线 | 现场活动Web为R5不可变Tag，PostgreSQL、API、双Worker保持原容器，18082与共享8077均为HTTP 200；状态恢复`shared_entry_verified`且仅剩人工`basic_uat_verified` |
+| 工作包提交 | R5修复`6f3fa6558f938f0da3a791d7bbc66937565ed60d`；R5候选合并`9b567a897423f41258a1ac51bb7d4855d113300f` |
+| PR | `#129`至`#137`已合并；本分支只记录R5脱敏部署证据 |
+| 下一工作包 | 用户重新执行项目预览、CPU处理、OCR非空、JPG/PDF导出和Range下载；真实业务证据完成前不得写入`basic_uat_verified` |
 
 ## 当前工作包进展
 
@@ -23,6 +23,8 @@
 - PR #137首轮Docker 29离线状态机以`release_lineage_manifest_digest_mismatch`失败关闭。候选归档生成、离线复核、两类漏洞扫描和真实OCR均已先行通过；失败来自CI夹具只铺设一层历史清单，无法表达合法的“R5→R4→R3→安全Web→Worker→初始”摘要链，控制器按设计拒绝而没有放宽内容门禁。
 - 离线工具现从仓库审核清单集合按每层`base_release_id`与`base_release_manifest_sha256`解析完整祖先链；CI逐层复制固定原始清单字节，拒绝重复release ID、循环、深度超限和摘要漂移。控制器、服务器协议、归档内容、发布清单和已激活现场均不改变。首轮Android失败发生在Gradle外部制品抓取层，待本修复推送后由同一CI重新确认。
 - PR #137修复后23项检查全部通过，Android外部制品抓取也在新一轮正常完成。新Web `linux/amd64` manifest为`sha256:8dfb5e54…26ce`，Config/运行时image ID为`sha256:89d54cb9…a30c`，14个压缩Layer和14个RootFS diff ID逐项绑定；归档`smartscan-web-c87580d99441-linux-amd64.docker.tar`为`31,846,400`字节、SHA-256 `ec390c5387f6d359af614c9f40fe3ee3588b33f4936741ec95782e3bb7f4a8b0`，六归档合计`995,880,960`字节。严格Critical、可修复High/Critical、Docker 29/containerd、传统隔离daemon、真实OCR、X-Accel/Range、回环入口、AI关闭及无Registry均通过；清单LF SHA-256继续为`10273aa8…e3`。这些证据只使候选具备提交用户接受的条件。
+- 共同使用人于2026-12-02明确接受R5固定Web、归档和六镜像清单。PR #137合并为`9b567a897423f41258a1ac51bb7d4855d113300f`后，main按需运行`46801032605`重新生成同一归档并通过全部离线门禁；本机下载、内容链复核和仓库外publish网络确认均通过，固定工具只上传Web变化制品及候选入口。
+- 控制器一次幂等`accept-release`登记`smartscan-uat-2026-12-02-web-openssl-fix`；一次`resume-basic-uat`只替换主Web和loopback-proxy，停在`verify-uat`。一次`verify-uat`恢复`shared_entry_verified`，最终`next_required=basic_uat_verified`。现场Web与代理均使用`smartscan-uat-web:sha256-c87580d99441`且健康，PostgreSQL、API、双Worker保持原容器，18082与8077均返回200；没有重复迁移、修改Nginx、网络或其他五镜像，也没有写入人工UAT结果。
 
 - 人工UAT再次上传后，浏览器上传页正常关闭。服务器脱敏日志证明三组请求均完成`项目201 → 上传会话201 → 分片200 → 完成202`，固定业务目录中存在API/Worker创建的页面文件；因此不得把项目页403描述为上传失败、空项目或文件丢失。
 - 主Web对页面内容的内部发送稳定返回403，错误为`openat(...): Permission denied`。现场权限为数据根`10001:10001 0750`、文件`10001:10001 0644`，而Nginx worker为`101:101`且无补充组；根因是目录遍历权限，不涉及API鉴权、数据库、Worker处理、共享8077或回环代理。
