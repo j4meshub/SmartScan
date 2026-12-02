@@ -61,12 +61,20 @@ d52709bfd19d3d12640c0dcffc99046a39e0c12ec98373bce4e2225dffdb38f6
 /home/szhzx/smartscan-uat-offline-images/basic-uat-evidence.json
 ```
 
+当共享入口已经通过而人工证据尚不存在时，`verify-uat`先生成部署用户可读的固定绑定：
+
+```text
+/home/szhzx/smartscan-uat-offline-images/basic-uat-binding.json
+```
+
+该文件只包含当前`release_id`、活动发布摘要、共享入口证据摘要、OCR冒烟证据摘要和固定摘要方案标识，不含Secret、管理员密码、内部地址、文件路径正文或用户文件内容。`tools/create_basic_uat_evidence.py`只接受这份固定绑定，为人工确认项生成`privacy-preserving-manual-attestation-v1`引用摘要；摘要绑定证据ID和当前三份自动证据，可复算但不能被解释为用户文件内容哈希。Range项直接绑定已经通过的`shared_entry_verified` Range证据，不为完成人工门禁再次下载文件正文。
+
 文件必须为部署用户所有、普通文件、非符号链接、单硬链接、精确`0600`，且不超过64 KiB。JSON拒绝重复键、非UTF-8、错误类型及尾随内容。证据必须：
 
 - 绑定当前`release_id`、活动发布摘要、OCR冒烟证据摘要和共享入口证据摘要；
 - 使用七天内的带时区时间、UUIDv4证据ID和确认人标识；
 - 对登录、创建项目、上传、CPU处理、OCR非空、预览、JPG导出、PDF导出和Range下载逐项确认；
-- 为项目引用、上传源、OCR结果、JPG、PDF和Range响应分别记录SHA-256，不包含原文、账号、密码、内部地址或用户文件；
+- 为项目引用、上传源、OCR结果、JPG、PDF和Range响应分别记录发布绑定的隐私保护确认摘要，不包含原文、账号、密码、内部地址或用户文件；
 - 明确把实时相机、企业微信和正式移动端网络安全记录为`false`，不能把HTTP兜底误记为HTTPS能力。
 
 控制器验证后生成root拥有、`0600`的`basic-uat-receipt.json`。回执绑定证据文件摘要和当前发布，只保留计数、摘要及确认人标识摘要。人工确认本身属于受信任管理门禁；根回执使证据在接受后可审计且不可静默替换。OPS-001只有在`basic_uat_verified`存在后才能标记完成。

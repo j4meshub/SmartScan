@@ -74,6 +74,7 @@ def main() -> None:
         nginx_template=template,
         shared_entry_evidence=config / "shared-entry-evidence.json",
         basic_uat_evidence=upload / "basic-uat-evidence.json",
+        basic_uat_binding=upload / "basic-uat-binding.json",
         basic_uat_receipt=config / "basic-uat-receipt.json",
     )
     runner = Runner()

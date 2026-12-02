@@ -177,6 +177,7 @@ def _paths(tmp_path: Path) -> uatctl.Paths:
         ocr_smoke_evidence=config / "ocr-smoke-evidence.json",
         shared_entry_evidence=config / "shared-entry-evidence.json",
         basic_uat_evidence=upload / "basic-uat-evidence.json",
+        basic_uat_binding=upload / "basic-uat-binding.json",
         basic_uat_receipt=config / "basic-uat-receipt.json",
     )
 
@@ -2166,6 +2167,8 @@ def _prepare_nginx_activation_controller(
         "ocr_smoke_verified",
     ):
         controller._record(step)
+    _write_json(paths.installed_release, {"release_id": "fixed-release"})
+    _write_json(paths.ocr_smoke_evidence, {"status": "passed"})
     controller.stage_nginx()
     _mock_shared_entry(monkeypatch)
     return controller, paths, runner, original
@@ -2201,12 +2204,12 @@ def test_nginx_activation_generates_fixed_assets_and_reaches_shared_entry(
 
     verified = controller.verify_uat()
 
-    assert verified == {
-        "status": "waiting_confirmation",
-        "next_required": "basic_uat_evidence",
-        "shared_entry_verified": True,
-        "secrets_included": False,
-    }
+    assert verified["status"] == "waiting_confirmation"
+    assert verified["next_required"] == "basic_uat_evidence"
+    assert verified["shared_entry_verified"] is True
+    assert verified["secrets_included"] is False
+    assert verified["release_id"] == "fixed-release"
+    assert verified["basic_uat_binding_sha256"] == uatctl._sha256(paths.basic_uat_binding)
     status = controller.status()
     assert "nginx_activated" in status["completed"]
     assert "shared_entry_verified" in status["completed"]
@@ -2505,6 +2508,10 @@ def test_homepage_http_success_records_shared_entry_but_not_basic_uat(
 
     assert result["status"] == "waiting_confirmation"
     assert result["next_required"] == "basic_uat_evidence"
+    assert result["basic_uat_binding_sha256"] == uatctl._sha256(paths.basic_uat_binding)
+    assert paths.basic_uat_binding.is_file()
+    if os.name != "nt":
+        assert paths.basic_uat_binding.stat().st_mode & 0o777 == 0o600
     status = controller.status()
     assert "shared_entry_verified" in status["completed"]
     assert "basic_uat_verified" not in status["completed"]
@@ -2532,6 +2539,8 @@ def test_manual_basic_uat_evidence_is_release_bound_and_excludes_https_features(
         "active_release_sha256": uatctl._sha256(paths.installed_release),
         "shared_entry_evidence_sha256": uatctl._sha256(paths.shared_entry_evidence),
         "ocr_smoke_evidence_sha256": uatctl._sha256(paths.ocr_smoke_evidence),
+        "basic_uat_binding_sha256": uatctl._sha256(paths.basic_uat_binding),
+        "artifact_digest_scheme": uatctl.BASIC_UAT_PRIVACY_DIGEST_SCHEME,
         "checks": {
             "login": True,
             "project_created": True,
@@ -2543,14 +2552,21 @@ def test_manual_basic_uat_evidence_is_release_bound_and_excludes_https_features(
             "pdf_export": True,
             "range_download": True,
         },
-        "artifact_digests": {
-            "project_reference": "1" * 64,
-            "upload_source": "2" * 64,
-            "ocr_result": "3" * 64,
-            "jpg_export": "4" * 64,
-            "pdf_export": "5" * 64,
-            "range_response": "6" * 64,
+        "manual_observations": {
+            "smart_scan_completed": True,
+            "continuous_book_scan_completed": True,
+            "pdf_copyable_ocr_text_nonempty": True,
+            "difficult_skew_document_edges_not_found": True,
+            "original_preserved_on_edge_failure": True,
+            "worksheet_cleanup_not_in_basic_uat_scope": True,
         },
+        "artifact_digests": uatctl.basic_uat_privacy_digests(
+            evidence_id="123e4567-e89b-42d3-a456-426614174000",
+            release_id="fixed-release",
+            active_release_sha256=uatctl._sha256(paths.installed_release),
+            shared_entry_evidence_sha256=uatctl._sha256(paths.shared_entry_evidence),
+            ocr_smoke_evidence_sha256=uatctl._sha256(paths.ocr_smoke_evidence),
+        ),
         "http_exclusions": {
             "realtime_camera_verified": False,
             "wecom_verified": False,
@@ -2588,13 +2604,15 @@ def test_manual_basic_uat_evidence_accepts_legal_whitespace_and_field_order(
             "realtime_camera_verified": False,
         },
         "artifact_digests": {
-            "range_response": "6" * 64,
-            "pdf_export": "5" * 64,
-            "jpg_export": "4" * 64,
-            "ocr_result": "3" * 64,
-            "upload_source": "2" * 64,
-            "project_reference": "1" * 64,
+            **uatctl.basic_uat_privacy_digests(
+                evidence_id="123e4567-e89b-42d3-a456-426614174001",
+                release_id="fixed-release",
+                active_release_sha256=uatctl._sha256(paths.installed_release),
+                shared_entry_evidence_sha256=uatctl._sha256(paths.shared_entry_evidence),
+                ocr_smoke_evidence_sha256=uatctl._sha256(paths.ocr_smoke_evidence),
+            ),
         },
+        "artifact_digest_scheme": uatctl.BASIC_UAT_PRIVACY_DIGEST_SCHEME,
         "checks": {
             "range_download": True,
             "pdf_export": True,
@@ -2606,9 +2624,18 @@ def test_manual_basic_uat_evidence_accepts_legal_whitespace_and_field_order(
             "project_created": True,
             "login": True,
         },
+        "manual_observations": {
+            "worksheet_cleanup_not_in_basic_uat_scope": True,
+            "original_preserved_on_edge_failure": True,
+            "difficult_skew_document_edges_not_found": True,
+            "pdf_copyable_ocr_text_nonempty": True,
+            "continuous_book_scan_completed": True,
+            "smart_scan_completed": True,
+        },
         "ocr_smoke_evidence_sha256": uatctl._sha256(paths.ocr_smoke_evidence),
         "shared_entry_evidence_sha256": uatctl._sha256(paths.shared_entry_evidence),
         "active_release_sha256": uatctl._sha256(paths.installed_release),
+        "basic_uat_binding_sha256": uatctl._sha256(paths.basic_uat_binding),
         "release_id": "fixed-release",
         "reviewed_by": "szhzx",
         "performed_at": datetime.now(UTC).isoformat(),
@@ -2623,6 +2650,72 @@ def test_manual_basic_uat_evidence_accepts_legal_whitespace_and_field_order(
     paths.basic_uat_evidence.chmod(0o600)
 
     assert controller.verify_uat()["step"] == "basic_uat_verified"
+
+
+def test_manual_basic_uat_evidence_rejects_unbound_artifact_digest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _paths(tmp_path)
+    controller = uatctl.Controller(paths, FakeRunner(), root_uid=TEST_UID, deploy_uid=TEST_UID)
+    for step in ("core_verified", "ocr_smoke_verified", "nginx_activated"):
+        controller._record(step)
+    _write_json(paths.ocr_smoke_evidence, {"status": "passed"})
+    _write_json(paths.installed_release, {"release_id": "fixed-release"})
+    _prepare_nginx_entry_files(paths)
+    _mock_shared_entry(monkeypatch)
+    assert controller.verify_uat()["status"] == "waiting_confirmation"
+    evidence_id = "123e4567-e89b-42d3-a456-426614174002"
+    evidence = {
+        "schema_version": 1,
+        "kind": "smartscan-basic-uat-manual-attestation",
+        "evidence_id": evidence_id,
+        "performed_at": datetime.now(UTC).isoformat(),
+        "reviewed_by": "szhzx",
+        "release_id": "fixed-release",
+        "active_release_sha256": uatctl._sha256(paths.installed_release),
+        "shared_entry_evidence_sha256": uatctl._sha256(paths.shared_entry_evidence),
+        "ocr_smoke_evidence_sha256": uatctl._sha256(paths.ocr_smoke_evidence),
+        "basic_uat_binding_sha256": uatctl._sha256(paths.basic_uat_binding),
+        "artifact_digest_scheme": uatctl.BASIC_UAT_PRIVACY_DIGEST_SCHEME,
+        "checks": {
+            "login": True,
+            "project_created": True,
+            "upload_completed": True,
+            "cpu_processing_completed": True,
+            "ocr_nonempty": True,
+            "preview": True,
+            "jpg_export": True,
+            "pdf_export": True,
+            "range_download": True,
+        },
+        "manual_observations": {
+            "smart_scan_completed": True,
+            "continuous_book_scan_completed": True,
+            "pdf_copyable_ocr_text_nonempty": True,
+            "difficult_skew_document_edges_not_found": True,
+            "original_preserved_on_edge_failure": True,
+            "worksheet_cleanup_not_in_basic_uat_scope": True,
+        },
+        "artifact_digests": uatctl.basic_uat_privacy_digests(
+            evidence_id=evidence_id,
+            release_id="fixed-release",
+            active_release_sha256=uatctl._sha256(paths.installed_release),
+            shared_entry_evidence_sha256=uatctl._sha256(paths.shared_entry_evidence),
+            ocr_smoke_evidence_sha256=uatctl._sha256(paths.ocr_smoke_evidence),
+        ),
+        "http_exclusions": {
+            "realtime_camera_verified": False,
+            "wecom_verified": False,
+            "formal_mobile_network_security_verified": False,
+        },
+    }
+    evidence["artifact_digests"]["range_response"] = "f" * 64
+    _write_candidate_json(paths.basic_uat_evidence, evidence)
+
+    with pytest.raises(uatctl.ControllerError, match="basic_uat_artifact_digests_mismatch"):
+        controller.verify_uat()
+
+    assert "basic_uat_verified" not in controller.status()["completed"]
 
 
 @pytest.mark.parametrize(

@@ -438,6 +438,7 @@ def main() -> None:
         ocr_smoke_evidence=CONFIG / "ocr-smoke-evidence.json",
         shared_entry_evidence=CONFIG / "shared-entry-evidence.json",
         basic_uat_evidence=ARCHIVES / "basic-uat-evidence.json",
+        basic_uat_binding=ARCHIVES / "basic-uat-binding.json",
         basic_uat_receipt=CONFIG / "basic-uat-receipt.json",
     )
     controller = uatctl.Controller(
