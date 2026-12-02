@@ -7,13 +7,13 @@
 | 项目 | 当前值 |
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
-| 当前工作包 | `OPS-001S2` 基础UAT证据跨平台字节稳定性修复 |
-| 工作包状态 | 进行中：非敏感绑定已生成；Windows本地证据在上传前发现换行转换导致摘要失配，已失败关闭并修复 |
-| 当前分支 | `codex/ops-001s2-evidence-byte-stability` |
-| 最后验证基线 | 目标控制器已生成绑定SHA-256 `dd9d8801…32e5`并停在`basic_uat_evidence`；摘要失配的本地证据未上传，服务器状态未前进 |
-| 工作包提交 | 待提交 |
-| PR | 待创建 |
-| 下一工作包 | 合并跨平台字节修复后重新生成并核验人工证据，上传固定文件并执行一次`verify-uat`写入`basic_uat_verified`，随后完成OPS-001 |
+| 当前工作包 | `OPS-001S/OPS-001S2` 基础UAT证据闭环 |
+| 工作包状态 | 完成：人工基础UAT已绑定活动发布，目标控制器已记录`basic_uat_verified` |
+| 当前分支 | `codex/ops-001s-complete` |
+| 最后验证基线 | 目标状态包含全部门禁至`basic_uat_verified`，`next_required=complete`、`status=passed`；回执为`root:root 0600`普通单硬链接文件 |
+| 工作包提交 | OPS-001S合并`bc68cf7`；OPS-001S2合并`4776652` |
+| PR | [#139](https://github.com/j4meshub/SmartScan/pull/139)、[#140](https://github.com/j4meshub/SmartScan/pull/140)均已合并且CI通过 |
+| 下一工作包 | `OPS-002A` 内网/VPN HTTPS入口；HTTP基础UAT完成不替代实时相机、企业微信或正式移动网络安全验收 |
 
 ## 当前工作包进展
 
@@ -24,6 +24,8 @@
 - OPS-001S本地验证：控制器与证据生成专项`85 passed, 8 skipped`；全量Python最终`724 passed, 45 skipped`且覆盖率`87.74%`；Ruff检查和198个Python文件格式检查通过，H5 Node单元`53 passed`、Chromium E2E`10 passed`。独立空SQLite完整升级至`20261022_0024`后迁移漂移为零。Windows本机没有Docker CLI，Compose真实解析和Linux权限门禁由PR CI执行，不冒充本地通过。
 - OPS-001S合并并完成两项控制器人工升级后，目标服务器一次`verify-uat`生成非敏感绑定，返回release ID `smartscan-uat-2026-12-02-web-openssl-fix`、绑定SHA-256 `dd9d8801…32e5`和`next_required=basic_uat_evidence`；既有Range证据被复用，没有重新读取下载正文。
 - 首次Windows本地人工证据生成在上传前发现返回摘要与实际文件摘要不一致：低级`os.open`仍经过文本模式换行转换，把规范LF改为CRLF。该文件没有上传，服务器没有执行第二次`verify-uat`，也没有记录`basic_uat_verified`。OPS-001S2改用二进制独占创建，并以实际落盘字节复核SHA-256；回归测试同时锁定无CRLF和返回摘要等于实际文件摘要。
+- PR #140的19项检查最终为16项成功、3项条件跳过、0失败并合并为`4776652`。修复后的人工证据为2,013字节、LF规范字节，SHA-256 `76b16992…8dd6`与本机及服务器逐字一致；固定`.part`经摘要复核后原子改名为部署用户`0600`文件，没有覆盖已有对象。
+- 目标服务器唯一一次最终`verify-uat`返回`step=basic_uat_verified,status=passed,already_complete=false`。随后唯一一次`status`确认completed完整包含`basic_uat_verified`、`next_required=complete`、`secrets_included=false`；root回执是`root:root 0600`普通单硬链接文件，AI未读取其正文、管理员密码、用户文件或Secret。OPS-001正式完成。
 
 - PR #136原本仅记录R4脱敏部署证据，但最新Web供应链重建以新漏洞库发现`libcrypto3/libssl3 3.5.9-r1`共2个可修复High，修复版本为`3.5.9-r2`，因此按硬门禁失败关闭。R4上传与只读组功能修复仍已真实部署；新安全证据不被忽略，也不把已部署digest自动替换成后续构建。
 - OPS-001R5首次按扫描器最低修复线精确请求`3.5.9-r2`时，Alpine 3.24仓库已只提供`3.5.10-r0`，构建按精确版本门禁失败关闭。修复不改用无界升级，而把`libcrypto3`和`libssl3`固定到实际可解析且更高的`3.5.10-r0`，与既有`libxml2 2.13.9-r5`一起由容器内独立版本检查保护。后续仍须重新生成SBOM、SLSA、零Critical/零可修复High证据及固定digest、归档和六镜像清单。
