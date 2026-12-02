@@ -8,12 +8,12 @@
 |---|---|
 | 当前里程碑 | M9 共享服务器 UAT 适配 |
 | 当前工作包 | `OPS-001R4` Web只读文件权限兼容修复 |
-| 工作包状态 | 候选待接受：仓库权限修复已合并，只替换Web的离线发布候选已通过完整CI |
-| 当前分支 | `codex/ops-001r4-web-file-read-release` |
-| 最后验证基线 | 现场状态仍完整保留至`shared_entry_verified`，下一门禁为`basic_uat_verified`；三组上传均成功完成且文件存在，项目预览403来自主Web worker无法穿过`10001:10001 0750`数据根，不是数据丢失 |
-| 工作包提交 | 权限修复已合并为`d7d3e3444a0ff981b38e7570b540584a3cc3d99d`；候选清单提交待本分支PR合并后填写 |
-| PR | `#129`至`#134`已合并；OPS-001R4离线候选PR待创建 |
-| 下一工作包 | 用户明确接受OPS-001R4固定Web、归档和清单后，按既有普通Web增量协议准备并受控激活；随后继续预览、处理、导出和Range人工UAT |
+| 工作包状态 | 完成，等待共同使用人继续基础业务UAT |
+| 当前分支 | `codex/ops-001r4-deploy-activation` |
+| 最后验证基线 | 新Web已按固定离线协议原子激活，共享入口重新通过并恢复至`shared_entry_verified`，下一门禁为`basic_uat_verified`；现有人工上传项目与文件保持不变 |
+| 工作包提交 | 权限修复`d7d3e3444a0ff981b38e7570b540584a3cc3d99d`；候选清单与离线证据`66e9a30b344a510e3c2b945b97dd42f9aa4960bc` |
+| PR | `#129`至`#135`已合并；本次脱敏部署证据PR待创建 |
+| 下一工作包 | 共同使用人从现有项目复验预览与Range，再完成新上传、CPU处理、OCR非空、JPG/PDF导出；证据完整前不得写入`basic_uat_verified` |
 
 ## 当前工作包进展
 
@@ -25,6 +25,8 @@
 - OPS-001R4候选PR #135首轮离线作业在Docker 29导入前由`release_lineage_manifest_digest_mismatch`失败关闭。候选归档生成、离线复核和两类漏洞扫描均已通过；失败来自CI现场夹具只铺设“初始→Worker→当前基线→候选”，遗漏当前基线所引用的上一Web清单层。修复按`ROOT_RELEASE_MANIFEST`补齐固定摘要绑定的中间清单，不改控制器、服务器协议或内容门禁，并以专项`93 passed, 8 skipped`回归保护连续发布谱系。
 - 第二轮离线作业在夹具导入时发现对中间历史清单执行了超出工具直接解析窗口的冗余`load_release()`；该调用在进入Docker前以`base_release_id_invalid`失败关闭。夹具改为只复制仓库固定原始清单字节，由控制器在完整谱系状态机中逐层核对摘要；未绕过或重复实现控制器校验。
 - PR #135最终运行`46618798375`全部通过：候选归档生成与离线复核、严格Critical、可修复High/Critical、Docker 29/containerd、独立无网络传统daemon、真实OCR、回环入口、连续增量发布状态机及`pull_policy: never`均通过。新Web平台manifest为`sha256:7757dfe2…d42e`，Config/image ID为`sha256:5b675f3d…98f9`，14个Layer与14个diff ID逐项绑定；归档为`29,255,680`字节、SHA-256 `361f6052…3c34`，六归档总计`993,290,240`字节。候选清单LF SHA-256为`3e6e9d81…4600`，仍未被用户接受、下载或部署。
+- 共同使用人于2026-12-02明确接受OPS-001R4固定Web、归档和六镜像清单。按需运行`46781470203`从main合并提交`66e9a30b`重新生成相同制品并全部通过；本机工具完成断点下载、内容链复核和固定上传，服务器端Web归档为`29,255,680`字节、SHA-256 `361f6052…3c34`，清单与候选入口均为`3e6e9d81…4600`，全部`0600`单硬链接且无`.part`残留。
+- 统一控制器一次`accept-release`返回`incremental_release_accepted`；一次`resume-basic-uat`完成新Web离线导入、内容身份验证与原子激活，并停在`verify-uat`。一次`verify-uat`重新记录`shared_entry_verified`，最终completed完整恢复至共享入口门禁，next为`basic_uat_verified`。没有重复迁移、修改Nginx、启动AI、替换其他五镜像或删除旧发布证据。
 
 - PR #131全部适用CI通过并合并为`6e5e3ba8f67426cba30e6fb80269583b3027858c`；服务器随后只升级两个控制器文件，状态仍完整保留至`shared_entry_verified`。首次且唯一一次新候选`accept-release`以`archive_missing`失败关闭，没有导入镜像、切换活动映射、重启服务或改动Nginx。
 - 只读诊断证明所有制品均未丢失：当前活动Web归档位于其固定发布目录，五个初始归档继续位于上传根目录，当前Worker归档位于更早的`2026-11-26-worker-fix`固定目录且大小/摘要正确。原控制器仅能解析“当前服务变化目录”或“上传根目录”，无法表达连续增量发布中未变化服务的历史来源。
