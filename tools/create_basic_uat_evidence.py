@@ -131,7 +131,10 @@ def create(binding_path: Path, output_path: Path, reviewed_by: str) -> dict[str,
         },
     }
     payload = (json.dumps(evidence, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode()
-    descriptor = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    open_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_BINARY"):
+        open_flags |= os.O_BINARY
+    descriptor = os.open(output_path, open_flags, 0o600)
     try:
         os.write(descriptor, payload)
         os.fsync(descriptor)
@@ -141,7 +144,7 @@ def create(binding_path: Path, output_path: Path, reviewed_by: str) -> dict[str,
     return {
         "status": "passed",
         "evidence_id": evidence_id,
-        "evidence_sha256": hashlib.sha256(payload).hexdigest(),
+        "evidence_sha256": hashlib.sha256(output_path.read_bytes()).hexdigest(),
         "output": str(output_path),
         "secrets_included": False,
     }
