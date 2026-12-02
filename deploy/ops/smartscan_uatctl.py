@@ -75,6 +75,16 @@ NGINX_CONFIG_MAX_BYTES = 1024 * 1024
 OCR_SMOKE_PNG_BASE64 = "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"
 EXPECTED_SERVICES = {"postgres", "api", "worker", "ai-gateway", "web", "ops"}
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+BASIC_UAT_ARTIFACT_FIELDS = (
+    "project_reference",
+    "upload_source",
+    "ocr_result",
+    "jpg_export",
+    "pdf_export",
+    "range_response",
+)
+BASIC_UAT_PRIVACY_DIGEST_SCHEME = "privacy-preserving-manual-attestation-v1"
 LOCAL_TAG = re.compile(r"^smartscan-uat-[a-z0-9-]+:sha256-[0-9a-f]{12}$")
 ARCHIVE_NAME = re.compile(r"^smartscan-[a-z0-9-]+-[0-9a-f]{12}-linux-amd64\.docker\.tar$")
 RELEASE_ID = re.compile(r"^smartscan-uat-[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[a-z0-9]+)*$")
@@ -200,6 +210,9 @@ class Paths:
     basic_uat_evidence: Path = Path(
         "/home/szhzx/smartscan-uat-offline-images/basic-uat-evidence.json"
     )
+    basic_uat_binding: Path = Path(
+        "/home/szhzx/smartscan-uat-offline-images/basic-uat-binding.json"
+    )
     basic_uat_receipt: Path = Path("/etc/smartscan/uat/basic-uat-receipt.json")
 
 
@@ -285,6 +298,54 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def basic_uat_privacy_digests(
+    *,
+    evidence_id: str,
+    release_id: str,
+    active_release_sha256: str,
+    shared_entry_evidence_sha256: str,
+    ocr_smoke_evidence_sha256: str,
+) -> dict[str, str]:
+    """为不保存用户文件的人工验收生成可复算、发布绑定的引用摘要。"""
+
+    bindings = {
+        "active_release_sha256": active_release_sha256,
+        "ocr_smoke_evidence_sha256": ocr_smoke_evidence_sha256,
+        "shared_entry_evidence_sha256": shared_entry_evidence_sha256,
+    }
+    _require(
+        re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+            evidence_id,
+        )
+        is not None,
+        "basic_uat_evidence_id_invalid",
+    )
+    _require(bool(release_id), "basic_uat_release_invalid")
+    _require(
+        all(SHA256.fullmatch(value) is not None for value in bindings.values()),
+        "basic_uat_evidence_binding_invalid",
+    )
+    result: dict[str, str] = {}
+    for artifact in BASIC_UAT_ARTIFACT_FIELDS:
+        payload = {
+            "active_release_sha256": active_release_sha256,
+            "artifact": artifact,
+            "attested": True,
+            "evidence_id": evidence_id,
+            "ocr_smoke_evidence_sha256": ocr_smoke_evidence_sha256,
+            "release_id": release_id,
+            "schema_version": 1,
+            "scheme": BASIC_UAT_PRIVACY_DIGEST_SCHEME,
+            "shared_entry_evidence_sha256": shared_entry_evidence_sha256,
+        }
+        canonical = json.dumps(
+            payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+        ).encode("utf-8")
+        result[artifact] = hashlib.sha256(canonical).hexdigest()
+    return result
 
 
 def _stream_sha256(stream) -> str:
@@ -3258,7 +3319,64 @@ class Controller:
         self._record("shared_entry_verified", evidence)
         return evidence
 
+    def _write_basic_uat_binding(self) -> dict[str, Any]:
+        """把root证据摘要发布为固定、非敏感、部署用户可读的人工验收绑定。"""
+
+        release = _load_json(
+            self.paths.installed_release,
+            policy=FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+            expected_root_uid=self.root_uid,
+        )
+        _load_json(
+            self.paths.shared_entry_evidence,
+            policy=FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+            expected_root_uid=self.root_uid,
+        )
+        _load_json(
+            self.paths.ocr_smoke_evidence,
+            policy=FixedFilePolicy.INTERNAL_STATE_ROOT_0600,
+            expected_root_uid=self.root_uid,
+        )
+        value = {
+            "active_release_sha256": _sha256(self.paths.installed_release),
+            "artifact_digest_scheme": BASIC_UAT_PRIVACY_DIGEST_SCHEME,
+            "kind": "smartscan-basic-uat-binding",
+            "ocr_smoke_evidence_sha256": _sha256(self.paths.ocr_smoke_evidence),
+            "release_id": release.get("release_id"),
+            "schema_version": 1,
+            "secrets_included": False,
+            "shared_entry_evidence_sha256": _sha256(self.paths.shared_entry_evidence),
+        }
+        _require(
+            isinstance(value["release_id"], str) and bool(value["release_id"]),
+            "basic_uat_release_invalid",
+        )
+        if self.paths.basic_uat_binding.exists() or self.paths.basic_uat_binding.is_symlink():
+            existing = _load_strict_json(
+                self.paths.basic_uat_binding,
+                policy=FixedFilePolicy.UPLOADED_RELEASE_DEPLOY_0600,
+                expected_deploy_uid=self.deploy_uid,
+            )
+            _require(
+                set(existing) == set(value)
+                and existing.get("schema_version") == 1
+                and existing.get("kind") == "smartscan-basic-uat-binding",
+                "basic_uat_binding_existing_invalid",
+            )
+            if existing == value:
+                return existing
+        _atomic_json(self.paths.basic_uat_binding, value)
+        if hasattr(os, "chown"):
+            os.chown(self.paths.basic_uat_binding, self.deploy_uid, self.deploy_uid)
+        _verify_fixed_file(
+            self.paths.basic_uat_binding,
+            FixedFilePolicy.UPLOADED_RELEASE_DEPLOY_0600,
+            expected_deploy_uid=self.deploy_uid,
+        )
+        return value
+
     def _verify_basic_uat_evidence(self) -> dict[str, Any]:
+        binding = self._write_basic_uat_binding()
         evidence = _load_strict_json(
             self.paths.basic_uat_evidence,
             policy=FixedFilePolicy.UPLOADED_RELEASE_DEPLOY_0600,
@@ -3274,7 +3392,10 @@ class Controller:
             "active_release_sha256",
             "shared_entry_evidence_sha256",
             "ocr_smoke_evidence_sha256",
+            "basic_uat_binding_sha256",
+            "artifact_digest_scheme",
             "checks",
+            "manual_observations",
             "artifact_digests",
             "http_exclusions",
         }
@@ -3324,7 +3445,11 @@ class Controller:
             "ocr_smoke_evidence_sha256": _sha256(self.paths.ocr_smoke_evidence),
         }
         _require(
-            all(evidence.get(key) == value for key, value in bindings.items()),
+            all(
+                binding.get(key) == value and evidence.get(key) == value
+                for key, value in bindings.items()
+            )
+            and evidence.get("basic_uat_binding_sha256") == _sha256(self.paths.basic_uat_binding),
             "basic_uat_evidence_binding_invalid",
         )
         expected_checks = {
@@ -3345,21 +3470,40 @@ class Controller:
             and all(value is True for value in checks.values()),
             "basic_uat_checks_incomplete",
         )
-        expected_artifacts = {
-            "project_reference",
-            "upload_source",
-            "ocr_result",
-            "jpg_export",
-            "pdf_export",
-            "range_response",
+        observations = evidence.get("manual_observations")
+        expected_observations = {
+            "smart_scan_completed": True,
+            "continuous_book_scan_completed": True,
+            "pdf_copyable_ocr_text_nonempty": True,
+            "difficult_skew_document_edges_not_found": True,
+            "original_preserved_on_edge_failure": True,
+            "worksheet_cleanup_not_in_basic_uat_scope": True,
         }
+        _require(
+            observations == expected_observations,
+            "basic_uat_manual_observations_invalid",
+        )
+        _require(
+            evidence.get("artifact_digest_scheme") == BASIC_UAT_PRIVACY_DIGEST_SCHEME
+            and binding.get("artifact_digest_scheme") == BASIC_UAT_PRIVACY_DIGEST_SCHEME,
+            "basic_uat_artifact_digest_scheme_invalid",
+        )
+        expected_artifacts = set(BASIC_UAT_ARTIFACT_FIELDS)
         artifacts = evidence.get("artifact_digests")
+        expected_digests = basic_uat_privacy_digests(
+            evidence_id=str(evidence["evidence_id"]),
+            release_id=str(evidence["release_id"]),
+            active_release_sha256=bindings["active_release_sha256"],
+            shared_entry_evidence_sha256=bindings["shared_entry_evidence_sha256"],
+            ocr_smoke_evidence_sha256=bindings["ocr_smoke_evidence_sha256"],
+        )
         _require(
             isinstance(artifacts, dict)
             and set(artifacts) == expected_artifacts
             and all(SHA256.fullmatch(str(value)) is not None for value in artifacts.values()),
             "basic_uat_artifact_digests_invalid",
         )
+        _require(artifacts == expected_digests, "basic_uat_artifact_digests_mismatch")
         exclusions = evidence.get("http_exclusions")
         expected_exclusions = {
             "realtime_camera_verified": False,
@@ -3370,7 +3514,10 @@ class Controller:
         receipt = {
             "active_release_sha256": bindings["active_release_sha256"],
             "artifact_digest_count": len(artifacts),
+            "artifact_digest_scheme": BASIC_UAT_PRIVACY_DIGEST_SCHEME,
+            "basic_uat_binding_sha256": _sha256(self.paths.basic_uat_binding),
             "check_count": len(checks),
+            "manual_observation_count": len(observations),
             "evidence_sha256": _sha256(self.paths.basic_uat_evidence),
             "evidence_id": evidence["evidence_id"],
             "http_scope_limited": True,
@@ -3394,9 +3541,12 @@ class Controller:
                 self._rollback_nginx_activation(plan, reason)
                 raise ControllerError("shared_entry_verification_failed_rolled_back") from None
         if not self.paths.basic_uat_evidence.exists():
+            binding = self._write_basic_uat_binding()
             return {
                 "status": "waiting_confirmation",
                 "next_required": "basic_uat_evidence",
+                "basic_uat_binding_sha256": _sha256(self.paths.basic_uat_binding),
+                "release_id": binding["release_id"],
                 "shared_entry_verified": True,
                 "secrets_included": False,
             }

@@ -38,6 +38,7 @@
 | `/etc/smartscan/uat/publish-network-evidence.json` | `root:root 0600` | publish网络仓库外CIDR、风险接受、现场冲突检查和回滚证据 |
 | `/etc/smartscan/uat/ocr-smoke-evidence.json` | `root:root 0600` | 固定合成输入、模型版本、结果摘要和耗时；不含完整OCR文字 |
 | `/etc/smartscan/uat/shared-entry-evidence.json` | `root:root 0600` | 8077首页、API前缀、静态资源和Range入口证据 |
+| `/home/szhzx/smartscan-uat-offline-images/basic-uat-binding.json` | `szhzx:szhzx 0600` | 控制器从当前活动发布、共享入口和OCR冒烟证据导出的非敏感摘要绑定；不含Secret、地址或文件正文 |
 | `/home/szhzx/smartscan-uat-offline-images/basic-uat-evidence.json` | `szhzx:szhzx 0600` | 人工基础UAT确认，绑定当前发布及自动证据摘要，不含密码或原始用户数据 |
 | `/etc/smartscan/uat/basic-uat-receipt.json` | `root:root 0600` | 人工证据接受回执和摘要绑定；首页HTTP 200不能生成该回执 |
 

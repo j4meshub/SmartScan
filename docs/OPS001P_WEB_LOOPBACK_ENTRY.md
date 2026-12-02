@@ -108,3 +108,5 @@ OPS-001Q已完成确定性Nginx激活和入口失败固定回滚。OPS-001R2修�
 | `deploy/nginx/shared-8077-smartscan-location.conf.template`（不变） | `500aee2ae34f6a14e658823588899647ece628b97fb65554132eef95e741d227` |
 
 OPS-001R2人工升级完成后，普通发布不再安装上述控制器资产。用户接受候选摘要后，AI只使用固定工具上传`candidate-release.json`、候选目录中的`release-map.json`、单服务归档及仓库外`publish-network.json`，再按既有状态机继续。
+
+OPS-001S为完成基础UAT修复root自动证据与部署用户人工记录之间的摘要绑定缺口，只升级包装器和Python控制器，不改变已冻结的普通镜像发布协议。当前完整安装资产LF摘要为：包装器`e704127e92ab1840f25a566813db043c64aab3352afad0bef1c1b7d416d3ee90`、Python控制器`aade5466c424018e004175ec375cd492d965387e2404816aafd07989b34dbf71`、validators`27916a63ea05c9fb149255b5ee63edc1bd43b1f4e26ec347266eef6026e0467b`、sudoers`081caf34e05798cc556e495728b6b88ce3b2318a3990ca4351d347a2ffcefef3`、Compose`01b5970c309074a19e5722c8ce2ae2a1a646b69cea6777b29140121cb1d76b37`、Nginx模板`500aee2ae34f6a14e658823588899647ece628b97fb65554132eef95e741d227`。
