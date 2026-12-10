@@ -7,15 +7,21 @@
 | 项目 | 当前值 |
 |---|---|
 | 当前里程碑 | M8公司真实AI UAT与M9共享服务器运行态恢复 |
-| 当前工作包 | `GOV-006` HTTP UAT、真实AI优先与HTTPS生产门禁 |
-| 工作包状态 | 完成：HTTP只继续用于受控UAT，真实AI在运行态恢复后优先闭环；HTTPS仍是Android/iOS真机、企微真实登录和正式生产的强制门禁 |
-| 当前分支 | `codex/gov-006-http-uat-ai-first` |
-| 最后验证基线 | 历史控制器状态仍为`basic_uat_verified/complete`；2026-12-10只读现场发现双CPU Worker OOM退出，共享盘97%已用且存在持续写入，AI和企微仍关闭 |
-| 工作包提交 | `5de1c51`：调整HTTP UAT与真实AI优先顺序；`5b84feb`：修复Web基础层BusyBox漏洞；`d959995`：固定API契约依赖版本 |
-| PR | [#142](https://github.com/j4meshub/SmartScan/pull/142)（全部适用CI通过并完成自审，等待合并） |
-| 下一工作包 | `OPS-001T` UAT运行态恢复与资源复核；通过后执行`AI-UAT-001`公司真实AI闭环，`OPS-002A`延后到移动真机和企微真实登录前 |
+| 当前工作包 | `OPS-001T` UAT运行态恢复与资源复核 |
+| 工作包状态 | 进行中：双CPU Worker已按3 GiB/有限重启现场恢复，共享盘归因完成；仓库契约、测试和持久化升级正在闭环 |
+| 当前分支 | `codex/ops-001t-runtime-recovery` |
+| 最后验证基线 | 控制器历史状态保持`basic_uat_verified/complete`；两个Worker现均running、无新OOM或重启；`/mnt/data`可用约458 GiB，满足修订后的固定200 GiB硬门禁 |
+| 工作包提交 | 待提交 |
+| PR | 待创建 |
+| 下一工作包 | `AI-UAT-001`公司真实AI闭环；`OPS-002A`延后到移动真机和企微真实登录前 |
 
 ## 当前工作包进展
+
+- `OPS-001T`现场诊断确认两个CPU Worker历史退出均为`exit=137`和`OOMKilled=true`，固定2 GiB上限；日志仅有正常租约/OCR记录，没有应用异常栈。单实例恢复后在真实待处理任务中达到`1.999 GiB / 2 GiB`（99.97%），形成可重复的内存门禁证据。
+- 现场以可逆方式只调整两个固定Worker：内存3 GiB、总memory+swap 4 GiB、`on-failure:3`，随后顺序启动。两个实例均running、`OOMKilled=false`、`RestartCount=0`，空闲内存约373 MiB和289 MiB；未修改镜像、数据库、迁移、网络、Nginx或其他项目对象。
+- `/mnt/data`最新可用约458 GiB（88%已用），同日早先只有约111 GiB；SmartScan 50 GiB loop在创建时已完整物理预分配且未扩容，镜像、可写层和轮转日志也不足以解释数百GiB波动。因此共享盘压力不归因于SmartScan，未执行任何`prune`或共租户清理。
+- UAT父盘门禁改为固定200 GiB硬余量并设置250 GiB预警：完整预分配前按“50 GiB + 200 GiB”检查，运行态直接检查200 GiB。loop内部2 GiB/15%及70/85/95阈值保持不变，生产容量决策不随之降低。
+- 自动化结果：资源/预检/控制器专项`127 passed, 8 skipped`；全量Python`731 passed, 45 skipped`，覆盖率87.74%；Ruff检查及204个Python文件格式检查通过；全新临时数据库完整升级到`20261022_0024`后迁移漂移为`No new upgrade operations detected`；UAT配置校验器成功解析新Compose并确认无Secret输出。H5 Node单元测试53项通过，Playwright 10个用例全部显示通过；本机Windows在用例完成后WebServer退出阶段未自行结束，人工终止等待进程，交由PR Linux CI复核命令退出状态。
 
 - 2026-12-10通过唯一SSH别名完成只读复核。主机身份匹配，控制器完整包含`basic_uat_verified`且`next_required=complete`；50 GiB loop、模型和配置验证通过，真实AI、企微和短信仍关闭。本次未修改服务器。
 - 公开DNS名称在服务器上解析到公网地址并通过8077访问同一SmartScan入口；8077监听全部IPv4/IPv6接口，18082仍只监听回环。因此现有HTTP不是“仅内网/VPN”，但公网可达不等于正式生产安全验收。

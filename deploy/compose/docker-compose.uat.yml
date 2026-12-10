@@ -121,12 +121,17 @@ services:
   worker-cpu-1: &worker
     <<: *common
     image: ${SMARTSCAN_UAT_WORKER_RUNTIME_IMAGE:?必须设置已核验的Worker本地不可变Tag}
+    # 真实UAT任务在2 GiB硬上限下两次被内核OOM终止。仅CPU Worker使用
+    # 有界失败重启，避免瞬时峰值后永久离线，也避免永久重启循环。
+    restart: "on-failure:3"
     cap_drop: ["ALL"]
     environment:
       SMARTSCAN_ENV: production
       SMARTSCAN_AUTO_MIGRATE: "false"
       SMARTSCAN_STORAGE_ROOT: /srv/smartscan/data
       SMARTSCAN_OCR_MODEL_ROOT: /opt/smartscan/models/ocr
+      # 每个Worker只有1.25 vCPU；限制Paddle推理线程，降低并行分配峰值。
+      SMARTSCAN_OCR_CPU_THREADS: "2"
       # PaddleX导入时需要创建缓存目录；只允许写入现有有界/tmp，不写只读根或联网下载模型。
       HOME: /tmp/smartscan-home
     tmpfs:
@@ -143,7 +148,7 @@ services:
       postgres: {condition: service_healthy}
       migrate: {condition: service_completed_successfully}
     cpus: "1.25"
-    mem_limit: 2g
+    mem_limit: 3g
     pids_limit: 256
     networks: [data]
 

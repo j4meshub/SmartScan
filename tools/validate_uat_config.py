@@ -420,9 +420,11 @@ def validate_compose_contract(
             str(service.get("image", "")).startswith(expected_images[name]), f"{name} 镜像变量无效"
         )
         _require(service.get("pull_policy") == "never", f"{name} 必须禁止Registry拉取")
-        _require(
-            str(service.get("restart", "")).casefold() in {"no", "false"}, f"{name} 禁止自动重启"
-        )
+        restart = str(service.get("restart", "")).casefold()
+        if name in {"worker-cpu-1", "worker-cpu-2"}:
+            _require(restart == "on-failure:3", f"{name} 必须使用最多3次的失败重启")
+        else:
+            _require(restart in {"no", "false"}, f"{name} 禁止自动重启")
         _require(service.get("read_only") is True, f"{name} 根文件系统必须只读")
         _require(set(service.get("tmpfs", [])) == expected_tmpfs[name], f"{name} tmpfs边界无效")
         _require(float(service.get("cpus", 0)) > 0, f"{name} 缺少 CPU 限制")
@@ -474,14 +476,23 @@ def validate_compose_contract(
     _require(memory_total <= int(resources["memory_limit_bytes"]), "容器内存限制总和超过资源确认")
     _require(base_cpu_total == 5.6, "UAT 基础栈 CPU 限制合计必须为 5.6 vCPU")
     _require(
-        base_memory_total == int(8.6875 * GIB),
-        "UAT 基础栈内存限制合计必须为 8.6875 GiB",
+        base_memory_total == int(10.6875 * GIB),
+        "UAT 基础栈内存限制合计必须为 10.6875 GiB",
     )
     _require(cpu_total == 7.6, "UAT 含 AI 栈 CPU 限制合计必须为 7.6 vCPU")
     _require(
-        memory_total == int(11.6875 * GIB),
-        "UAT 含 AI 栈内存限制合计必须为 11.6875 GiB",
+        memory_total == int(13.6875 * GIB),
+        "UAT 含 AI 栈内存限制合计必须为 13.6875 GiB",
     )
+    for name in ("worker-cpu-1", "worker-cpu-2"):
+        worker = services[name]
+        _require(_memory_bytes(worker["mem_limit"]) == 3 * GIB, f"{name} 内存上限必须为3 GiB")
+        environment = worker.get("environment")
+        _require(
+            isinstance(environment, dict)
+            and str(environment.get("SMARTSCAN_OCR_CPU_THREADS", "")) == "2",
+            f"{name} OCR线程必须固定为2",
+        )
     _require(
         "ports" not in services["postgres"] and "ports" not in services["api"],
         "数据库和 API 禁止暴露主机端口",

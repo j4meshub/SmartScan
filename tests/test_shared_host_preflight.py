@@ -408,9 +408,13 @@ def test_storage_requires_exact_root_hard_limit_and_shared_disk_reserve() -> Non
         validate(valid_snapshot(), allocation)
 
     snapshot = valid_snapshot()
-    snapshot["host"]["filesystems"][1]["available_bytes"] = 250 * GIB
+    snapshot["host"]["filesystems"][1]["available_bytes"] = 249 * GIB
     with pytest.raises(PreflightError, match="安全余量"):
         validate(snapshot, valid_allocation())
+
+    # 50 GiB完整预分配后精确保留200 GiB即可；不再额外要求大盘15%。
+    snapshot["host"]["filesystems"][1]["available_bytes"] = 250 * GIB
+    validate(snapshot, valid_allocation())
 
     snapshot = valid_snapshot()
     snapshot["host"]["filesystems"][1]["inode_available"] = 100

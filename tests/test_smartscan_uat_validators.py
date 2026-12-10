@@ -287,7 +287,6 @@ def test_storage_native_validation_uses_only_fixed_read_only_commands(
         backing_bytes=1024,
         minimum_usable_bytes=900,
         minimum_host_reserve_bytes=100,
-        minimum_host_reserve_percent=1,
         unit_sha256=hashlib.sha256(unit.read_bytes()).hexdigest(),
     )
     original = validators._regular_file

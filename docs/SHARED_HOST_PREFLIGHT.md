@@ -38,7 +38,7 @@ python3 shared_host_preflight.py collect \
 - `data`、`edge`、`egress` 三个互不重叠的私有 IPv4 CIDR 与网关。
 - 当前VPN可见路由和保留网段清单；不能只检查Docker默认地址池，任何冲突立即停止。
 - 唯一宿主机端口`127.0.0.1:18082`，供现有8077 Nginx转发；不申请19081。
-- `/mnt/data/smartscan/uat`为完整预分配、非稀疏的50 GiB loop ext4挂载，reserved block为0，systemd单元依赖`/mnt/data`且loop为autoclear；数据预算不超过48 GiB，70/85/95阈值生效，分配后仍保留数据盘15%或200 GiB中的较高者。
+- `/mnt/data/smartscan/uat`为完整预分配、非稀疏的50 GiB loop ext4挂载，reserved block为0，systemd单元依赖`/mnt/data`且loop为autoclear；数据预算不超过48 GiB，70/85/95阈值生效，分配后父盘仍固定保留至少200 GiB，并在低于250 GiB时预警。
 - 整个UAT Compose栈8 vCPU/16 GiB上限，分配后宿主机仍保留至少16个逻辑CPU和32 GiB当前可用内存。
 - `http_basic_uat`入口模式、8077、`/smartscan/`和`127.0.0.1:18082`，并确认基础UAT后仍需HTTPS。
 - 监控选择`manual`或`existing`；两种模式都保留应用指标，禁止新增Alertmanager和Node Exporter。

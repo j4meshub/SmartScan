@@ -11,15 +11,15 @@
 - Compose项目名固定为`smartscan-uat`，数据根固定为`/mnt/data/smartscan/uat`，Secret和确认文件位于`/etc/smartscan/uat`。
 - UAT使用完整预分配、非稀疏的50 GiB loop后备文件，以`nodiscard,lazy_itable_init=0,lazy_journal_init=0`格式化为reserved block为0的ext4，并由依赖`/mnt/data`的systemd mount单元挂载到`/mnt/data/smartscan/uat`；不使用project quota、`/etc/fstab`或共享数据盘重挂载。
 - 50 GiB分配为数据库/WAL 12 GiB、业务文件32 GiB、OCR模型4 GiB、ext4元数据与运行余量2 GiB。前3项数据预算为48 GiB；创建后实际可用不足48 GiB时必须降低业务预算，不能扩大后备文件。70%提示、85%告警并执行受控清理、95%停止新增写入。
-- 宿主机“预分配后仍保留15%或200 GiB中的较高者”由loop执行器和现场预检保证；应用容器看到的是50 GiB loop，因此运行配置使用2 GiB绝对余量和15%比例余量。不得把宿主机200 GiB门禁写入容器配置，否则会永久阻止上传。
+- 宿主机“完整预分配后仍固定保留200 GiB”由loop执行器和现场预检保证，并在低于250 GiB时预警；应用容器看到的是50 GiB loop，因此运行配置使用2 GiB绝对余量和15%比例余量。不得把宿主机200 GiB门禁写入容器配置，否则会永久阻止上传。
 - PostgreSQL是SmartScan专用容器；主Web只连接internal edge且不发布端口。复用同一Web镜像的非root `loopback-proxy`通过专用publish网络只发布`127.0.0.1:18082:8080`；PostgreSQL、API、Worker和AI Gateway均不发布宿主机端口。
 - `data`、`edge`、`egress`三张网络使用部署当天现场无冲突结果确定的固定CIDR和网关；Compose不允许自动分配。
 - 现有共享Nginx 8077使用独立include，将`/smartscan/`去前缀转发到18082；不占用80/443，不覆盖其他location。
 - HTTP只验收登录、项目、上传、处理、预览、导出、Range及经单独门禁的公司真实AI闭环。共享8077即使可由公开DNS名称访问，也只属于受控UAT；只允许测试账号和获授权的非敏感数据。实时相机、企业微信、正式移动验收和正式生产继续等待HTTPS。
-- 基础栈合计5.5 vCPU/8.75 GiB，启用AI后7.5 vCPU/11.75 GiB；整栈不得超过8 vCPU/16 GiB。八个服务根文件系统只读，所有tmpfs都有明确上限；常驻服务设置CPU、内存、PID和`10m×3`日志轮转，全部`restart: "no"`。迁移服务不持久化原始容器日志，由控制器保存脱敏失败证据。Docker日志位于loop之外，八容器理论上限不超过240 MiB。
+- 基础栈合计5.6 vCPU/10.6875 GiB，启用AI后7.6 vCPU/13.6875 GiB；整栈不得超过8 vCPU/16 GiB。两个CPU Worker各为3 GiB、OCR线程2并使用`on-failure:3`有限失败重启；其他服务继续`restart: "no"`。八个服务根文件系统只读，所有tmpfs都有明确上限；常驻服务设置CPU、内存、PID和`10m×3`日志轮转。迁移服务不持久化原始容器日志，由控制器保存脱敏失败证据。Docker日志位于loop之外，八容器理论上限不超过240 MiB。
 - 服务器不保存源码、不现场构建、不使用可变tag。用户已接受`2adbf4f`五个应用镜像及`OPS-REG-003B`可审计PostgreSQL镜像为固定UAT源候选。因GHCR Blob链路连接重置，服务器直接pull路线停止；OPS-001I使用同一六个源digest生成兼容传统Docker load的独立归档和内容映射，归档仍保存原始manifest/config/压缩layer证据，后续自动构建不得替换候选。
 - AI Worker 和 AI Gateway 位于显式 `ai` Profile，默认不启动；运行配置默认关闭真实 Provider。
-- 启用AI前必须重新验证共享宿主机至少200 GiB或15%取高者的安全余量、双CPU Worker健康和整栈资源。基础栈当前包含PostgreSQL、API、两个CPU Worker、主Web和loopback-proxy；增加AI Worker与AI Gateway后为八个常驻容器，按每容器`10m×3`计算的日志理论上限仍为约240 MiB。一次性migrate服务不得与完整常驻栈并发计算为长期负载。
+- 启用AI前必须重新验证共享宿主机至少200 GiB固定安全余量、双CPU Worker健康和整栈资源；低于250 GiB先预警并暂停新增可选负载。基础栈当前包含PostgreSQL、API、两个CPU Worker、主Web和loopback-proxy；增加AI Worker与AI Gateway后为八个常驻容器，按每容器`10m×3`计算的日志理论上限仍为约240 MiB。一次性migrate服务不得与完整常驻栈并发计算为长期负载。
 - 保留应用健康和带令牌的应用指标，不申请19081。可以复用现有Prometheus/Grafana或记录人工检查能力缺口；不部署Alertmanager、Node Exporter，不挂载宿主机`/`、`/proc`或`/sys`。
 - UAT数据允许丢弃和重建，不要求备份，也不启用没有异机目标的WAL归档。
 
@@ -116,7 +116,7 @@ CI使用合成确认夹具，只证明规则可运行；夹具网段、摘要和
 
 截至2026-12-02，loop、OCR模型、配置、四张网络、六镜像、身份、所有权、PostgreSQL健康、空库迁移`20261022_0024`、修复Worker、安全Web、双CPU Worker、最小回环代理、18082、固定合成输入真实OCR、共享Nginx及人工HTTP基础UAT均已完成现场验证，AI关闭。目标状态完整包含`basic_uat_verified`并返回`next_required=complete`。
 
-2026-12-10只读复核不改写上述历史完成事实，但发现两个CPU Worker均因OOM退出；共享数据盘97%已用、低于“15%或200 GiB取高者”的安全余量，且相邻采样间仍有持续写入。当前PostgreSQL、API、主Web和代理仍健康，loop、OCR模型和配置验证通过，AI/企微仍关闭。定位持续写入、恢复双Worker与共享盘安全余量属于`OPS-001T`，通过前不得启用AI Profile或增加写入负载。
+2026-12-10复核不改写上述历史完成事实。两个CPU Worker均因真实任务触顶2 GiB而OOM；现场已将固定实例调整为3 GiB和有限失败重启并恢复运行。共享盘可用空间同日从约111 GiB回升到约458 GiB，而完整预分配的SmartScan 50 GiB loop未变化，故数百GiB波动不归因于SmartScan。`OPS-001T`将父盘门禁纠偏为固定200 GiB、250 GiB预警；仓库Compose持久化和最终运行复核通过前AI/企微仍关闭。
 
 共享入口自动检查和完整基础UAT仍是不同状态：8077首页、API前缀、静态资源和Range先完成`shared_entry_verified`；共同使用人随后完成登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF和完整下载，隐私保护人工证据绑定当前自动证据后记录`basic_uat_verified`。控制器没有读取管理员密码，HTTP环境继续明确排除实时相机、企微和正式移动网络安全。详见[OPS-001P2固定OCR运行冒烟与基础UAT证据门禁](OPS001P2_OCR_SMOKE_AND_BASIC_UAT.md)。
 

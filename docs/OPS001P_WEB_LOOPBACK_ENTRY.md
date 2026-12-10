@@ -110,3 +110,18 @@ OPS-001Q已完成确定性Nginx激活和入口失败固定回滚。OPS-001R2修�
 OPS-001R2人工升级完成后，普通发布不再安装上述控制器资产。用户接受候选摘要后，AI只使用固定工具上传`candidate-release.json`、候选目录中的`release-map.json`、单服务归档及仓库外`publish-network.json`，再按既有状态机继续。
 
 OPS-001S为完成基础UAT修复root自动证据与部署用户人工记录之间的摘要绑定缺口，只升级包装器和Python控制器，不改变已冻结的普通镜像发布协议。当前完整安装资产LF摘要为：包装器`e704127e92ab1840f25a566813db043c64aab3352afad0bef1c1b7d416d3ee90`、Python控制器`aade5466c424018e004175ec375cd492d965387e2404816aafd07989b34dbf71`、validators`27916a63ea05c9fb149255b5ee63edc1bd43b1f4e26ec347266eef6026e0467b`、sudoers`081caf34e05798cc556e495728b6b88ce3b2318a3990ca4351d347a2ffcefef3`、Compose`01b5970c309074a19e5722c8ce2ae2a1a646b69cea6777b29140121cb1d76b37`、Nginx模板`500aee2ae34f6a14e658823588899647ece628b97fb65554132eef95e741d227`。
+
+## OPS-001T运行资源升级资产
+
+OPS-001T是冻结后发现的运行资源安全缺陷：真实任务证明两个CPU Worker的2 GiB上限会OOM。升级只改变CPU Worker资源契约、统一控制器绑定的Compose/validators摘要和包装器绑定，不改变sudoers命令集合、Nginx模板、镜像、发布映射或数据库。
+
+| 资产 | 仓库LF SHA-256 |
+|---|---|
+| `deploy/ops/smartscan-uatctl` | `b044fd58d07ab1a7bfd3859b53aaa73ddd04635b42fda913a2fd5b5389e953ce` |
+| `deploy/ops/smartscan_uatctl.py` | `5e736cc38a08d89f178987d8b2329d785a6cee75361bf74ee6fd1ecdb062ef09` |
+| `deploy/ops/smartscan_uat_validators.py` | `242a53d9094deb9a5e076f877da2fc9da8d69fa80b97bc67bee28b0e55f0d551` |
+| `deploy/compose/docker-compose.uat.yml` | `b15233f93766d86e085d87c2616a7bfc867009abe16cbdfbf914bc4bc1b2fa78` |
+| `deploy/sudoers/smartscan-uatctl`（不变） | `081caf34e05798cc556e495728b6b88ce3b2318a3990ca4351d347a2ffcefef3` |
+| `deploy/nginx/shared-8077-smartscan-location.conf.template`（不安装） | `8f640d848623f51518130b687520a255e26b79f8625ccd3fdc48995b1d14edec` |
+
+升级必须从合并提交的Git对象导出前四个变化资产并一次安装；旧loop、OCR和配置执行器保持不变。安装后第一条命令仍只能是`sudo -n /usr/local/libexec/smartscan/smartscan-uatctl status`，不得借升级重新迁移、切换发布或修改Nginx。
