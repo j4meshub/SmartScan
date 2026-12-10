@@ -82,14 +82,26 @@ def test_images_use_audited_security_update_strategy() -> None:
     assert "apk upgrade --no-cache" not in nginx_dockerfile
     assert "LIBXML2_VERSION=2.13.9-r5" in nginx_dockerfile
     assert "OPENSSL_RUNTIME_VERSION=3.5.10-r0" in nginx_dockerfile
+    assert "BUSYBOX_VERSION=1.37.0-r32" in nginx_dockerfile
     assert "libxml2=${LIBXML2_VERSION}" in nginx_dockerfile
     assert "libcrypto3=${OPENSSL_RUNTIME_VERSION}" in nginx_dockerfile
     assert "libssl3=${OPENSSL_RUNTIME_VERSION}" in nginx_dockerfile
+    assert "busybox=${BUSYBOX_VERSION}" in nginx_dockerfile
+    assert "busybox-binsh=${BUSYBOX_VERSION}" in nginx_dockerfile
+    assert "ssl_client=${BUSYBOX_VERSION}" in nginx_dockerfile
     assert "apk list --installed libxml2" in workflow
     assert "apk list --installed libcrypto3" in workflow
     assert "apk list --installed libssl3" in workflow
+    assert "apk list --installed busybox" in workflow
+    assert "apk list --installed busybox-binsh" in workflow
+    assert "apk list --installed ssl_client" in workflow
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"pillow>=13.0,<14"' in pyproject
+    assert '"fastapi==0.146.0"' in pyproject
+    assert '"pydantic==2.14.1"' in pyproject
+    assert '"pydantic-settings==2.16.0"' in pyproject
+    assert '"starlette==1.9.0"' in pyproject
+    assert '"httpx==0.28.1"' in pyproject
 
 
 def test_worker_pins_openmp_and_visual_runtime_checks() -> None:

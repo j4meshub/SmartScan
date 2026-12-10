@@ -97,7 +97,10 @@ jobs:
           docker run --rm --entrypoint sh "$image" -c \
             'apk list --installed libxml2 | grep -Eq "^libxml2-2\.13\.9-r5[[:space:]]" &&
              apk list --installed libcrypto3 | grep -Eq "^libcrypto3-3\.5\.10-r0[[:space:]]" &&
-             apk list --installed libssl3 | grep -Eq "^libssl3-3\.5\.10-r0[[:space:]]"'
+             apk list --installed libssl3 | grep -Eq "^libssl3-3\.5\.10-r0[[:space:]]" &&
+             apk list --installed busybox | grep -Eq "^busybox-1\.37\.0-r32[[:space:]]" &&
+             apk list --installed busybox-binsh | grep -Eq "^busybox-binsh-1\.37\.0-r32[[:space:]]" &&
+             apk list --installed ssl_client | grep -Eq "^ssl_client-1\.37\.0-r32[[:space:]]"'
           test "$(docker run --rm --entrypoint awk "$image" 'NR==1 {print}' /etc/nginx/nginx.conf)" = "user nginx smartscan-data;"
           test "$(docker run --rm --entrypoint awk "$image" 'NR==2 {print}' /etc/nginx/nginx.conf)" = "worker_processes 1;"
           docker run --rm --entrypoint awk "$image" \

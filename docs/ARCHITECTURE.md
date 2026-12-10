@@ -97,7 +97,7 @@ AI 候选系统使用同一份已授权、已脱敏且按来源分组切分的�
 
 目标服务器是承载大量现有容器、网络、入口、数据库、监控与 GPU 推理服务的共享生产宿主机，不再按可独占主机设计。第一阶段使用按需启停的 `smartscan-uat`，生产使用`smartscan-prod`。UAT以完整预分配的50 GiB loop ext4独立限制`/mnt/data/smartscan/uat`，预算为数据库/WAL 12、业务32、模型4、元数据/运行2 GiB；不改变共享盘挂载或现有loop。初期生产仍为100 GiB待实施方案。两者使用独立PostgreSQL、固定CIDR网络、Secret和digest锁文件，整栈均不超过8 vCPU/16 GiB；UAT容器根文件系统只读、tmpfs有界并设置CPU、内存、PID和日志轮转。服务器共同使用人负责确认参数、变更、验证和回滚；服务器只按人工确认的固定digest运行，不挂载仓库源码、现场构建或接受自动部署。详见[共享生产服务器部署边界](SHARED_HOST_DEPLOYMENT.md)。
 
-第一阶段入口复用现有共享Nginx 8077，在 `/smartscan/` 下转发到唯一回环上游 `127.0.0.1:18082`；外部API为 `/smartscan/api/v1/...`，外层去前缀后继续复用容器内 `/api/`→`/v1/` 契约。SmartScan不占用80/443，不覆盖全局Nginx，PostgreSQL、Worker和AI Gateway不发布宿主机端口。HTTP只用于基础UAT；可信HTTPS在基础链路通过后由OPS-002A实施，实时相机、企微和正式移动验收在此之前保持红色。
+第一阶段入口复用现有共享Nginx 8077，在 `/smartscan/` 下转发到唯一回环上游 `127.0.0.1:18082`；外部API为 `/smartscan/api/v1/...`，外层去前缀后继续复用容器内 `/api/`→`/v1/` 契约。SmartScan不占用80/443，不覆盖全局Nginx，PostgreSQL、Worker和AI Gateway不发布宿主机端口。共享平台已使8077同时可由内网地址和公开DNS名称访问，但HTTP仍只用于受控UAT，使用测试账号及获授权的非敏感数据；它不是正式生产安全入口。公司真实AI可以在此阶段由内部AI Gateway通过固定HTTPS Provider完成闭环。可信HTTPS在Android/iOS真机、企微真实登录和正式生产前由OPS-002A实施，实时相机、企微和正式移动验收在此之前保持红色。
 
 应用指标由Bearer Token保护，8077用户入口明确拒绝内部指标路径；暂不申请独立19081端口。Worker心跳、任务租约、队列和存储状态继续由应用记录。UAT业务数据配额在70%提示、85%建议受控清理、95%停止新增写入，同时保留共享数据盘15%或200 GiB中的较高者。能方便接入时复用现有Prometheus/Grafana，否则UAT使用人工资源检查并记录能力缺口；不新增Alertmanager、Node Exporter，也不挂载宿主机 `/`、`/proc` 或 `/sys`。
 

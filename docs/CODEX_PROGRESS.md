@@ -1,21 +1,30 @@
 # SmartScan 长任务进度
 
-更新时间：2026-12-02
+更新时间：2026-12-10
 
 ## 当前断点
 
 | 项目 | 当前值 |
 |---|---|
-| 当前里程碑 | M9 共享服务器 UAT 适配 |
-| 当前工作包 | `OPS-001S/OPS-001S2` 基础UAT证据闭环 |
-| 工作包状态 | 完成：人工基础UAT已绑定活动发布，目标控制器已记录`basic_uat_verified` |
-| 当前分支 | `codex/ops-001s-complete` |
-| 最后验证基线 | 目标状态包含全部门禁至`basic_uat_verified`，`next_required=complete`、`status=passed`；回执为`root:root 0600`普通单硬链接文件 |
-| 工作包提交 | OPS-001S合并`bc68cf7`；OPS-001S2合并`4776652` |
-| PR | [#139](https://github.com/j4meshub/SmartScan/pull/139)、[#140](https://github.com/j4meshub/SmartScan/pull/140)均已合并且CI通过 |
-| 下一工作包 | `OPS-002A` 内网/VPN HTTPS入口；HTTP基础UAT完成不替代实时相机、企业微信或正式移动网络安全验收 |
+| 当前里程碑 | M8公司真实AI UAT与M9共享服务器运行态恢复 |
+| 当前工作包 | `GOV-006` HTTP UAT、真实AI优先与HTTPS生产门禁 |
+| 工作包状态 | 完成：HTTP只继续用于受控UAT，真实AI在运行态恢复后优先闭环；HTTPS仍是Android/iOS真机、企微真实登录和正式生产的强制门禁 |
+| 当前分支 | `codex/gov-006-http-uat-ai-first` |
+| 最后验证基线 | 历史控制器状态仍为`basic_uat_verified/complete`；2026-12-10只读现场发现双CPU Worker OOM退出，共享盘97%已用且存在持续写入，AI和企微仍关闭 |
+| 工作包提交 | `5de1c51`：调整HTTP UAT与真实AI优先顺序；`5b84feb`：修复Web基础层BusyBox漏洞；`d959995`：固定API契约依赖版本 |
+| PR | [#142](https://github.com/j4meshub/SmartScan/pull/142)（全部适用CI通过并完成自审，等待合并） |
+| 下一工作包 | `OPS-001T` UAT运行态恢复与资源复核；通过后执行`AI-UAT-001`公司真实AI闭环，`OPS-002A`延后到移动真机和企微真实登录前 |
 
 ## 当前工作包进展
+
+- 2026-12-10通过唯一SSH别名完成只读复核。主机身份匹配，控制器完整包含`basic_uat_verified`且`next_required=complete`；50 GiB loop、模型和配置验证通过，真实AI、企微和短信仍关闭。本次未修改服务器。
+- 公开DNS名称在服务器上解析到公网地址并通过8077访问同一SmartScan入口；8077监听全部IPv4/IPv6接口，18082仍只监听回环。因此现有HTTP不是“仅内网/VPN”，但公网可达不等于正式生产安全验收。
+- PostgreSQL、API、主Web和loopback-proxy健康；两个CPU Worker于2026-12-03在2 GiB内存上限下被OOM终止，`restart=no`且未自动恢复。历史UAT证据保留，但当前不具备新增处理或AI负载条件。
+- `/mnt/data`总量`3,778,757,402,624`字节，既定15%门槛约`566,813,610,394`字节；05:47 UTC复核只剩`111,038,271,488`字节（97%已用），且相邻两次只读采样间继续减少约1.85 GB。inode仅使用2%，问题是数据块持续增长。Docker根位于该共享盘，任何定位和恢复操作必须由共同使用人确认精确对象；禁止AI自行执行prune或删除共享镜像、容器、卷和构建缓存。
+- 用户决定先恢复运行态，再在现有HTTP H5上跑通公司真实AI；HTTPS延后到Android/iOS真机测试、企微真实登录和正式生产之前。HTTP阶段只使用测试账号和获授权的非敏感数据，不修改Secure OAuth Cookie或移动端HTTPS强制规则。
+- PR #142首次镜像验证使用最新漏洞库发现固定Web基础层的`busybox`、`busybox-binsh`和`ssl_client 1.37.0-r31`存在同一可修复High；修复版本为`1.37.0-r32`。门禁未被忽略或降级，运行镜像改为精确安装并独立核验三个`r32`包；该PR不发布、不接受也不部署新Web候选，服务器保持未修改。
+- 同一PR的全新Python环境解析到FastAPI/Pydantic/Starlette新组合后，OpenAPI精确快照发生漂移，而已有本机验证环境仍通过。这不是业务接口变更；为避免CI、镜像与开发机随发布时间生成不同契约，仓库把已验证的`FastAPI 0.146.0`、`Pydantic 2.14.1`、`pydantic-settings 2.16.0`、`Starlette 1.9.0`和`HTTPX 0.28.1`精确固定。未来升级必须单独审查OpenAPI差异并更新客户端兼容证据。
+- PR #142代码头`d959995`的两套API、Web、Android、iOS和容器作业，以及五个应用镜像、可审计PostgreSQL镜像和真实OCR模型供应链检查全部通过；仅main发布作业按PR边界条件跳过。GOV-006完成自审，本PR未发布镜像、未替换UAT候选且未修改服务器。
 
 - 共同使用人于2026-12-02确认当前活动发布的登录、创建项目、图片上传、CPU处理、智能扫描、连续扫书、预览、JPG导出和PDF导出均正常；PDF含可复制的非空OCR文本。困难倾斜图片保守标记`document_edges_not_found`且原图未丢失；试卷净化尚未产品化，不作为基础UAT阻塞项。JPG/PDF完整下载正常。
 - 当前`shared_entry_verified`已经包含活动发布下的固定Range证据，本工作包复用其摘要，不再次请求或读取下载正文。HTTP入口仍不验收实时相机、企业微信或正式移动端网络安全。
