@@ -97,6 +97,11 @@ def test_images_use_audited_security_update_strategy() -> None:
     assert "apk list --installed ssl_client" in workflow
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"pillow>=13.0,<14"' in pyproject
+    assert '"fastapi==0.146.0"' in pyproject
+    assert '"pydantic==2.14.1"' in pyproject
+    assert '"pydantic-settings==2.16.0"' in pyproject
+    assert '"starlette==1.9.0"' in pyproject
+    assert '"httpx==0.28.1"' in pyproject
 
 
 def test_worker_pins_openmp_and_visual_runtime_checks() -> None:
