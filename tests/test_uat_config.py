@@ -84,6 +84,41 @@ def test_worker_runtime_cache_is_bounded_by_existing_tmpfs() -> None:
     assert 'cap_drop: ["ALL"]' in worker
 
 
+def test_cpu_workers_have_oom_headroom_and_bounded_recovery() -> None:
+    compose = yaml.safe_load(DEFAULT_COMPOSE_FILE.read_text(encoding="utf-8"))
+
+    for name in ("worker-cpu-1", "worker-cpu-2"):
+        worker = compose["services"][name]
+        assert worker["mem_limit"] == "3g"
+        assert worker["memswap_limit"] == "4g"
+        assert worker["restart"] == "on-failure:3"
+        assert worker["environment"]["SMARTSCAN_OCR_CPU_THREADS"] == "2"
+        assert worker["cpus"] == "1.25"
+        assert worker["pids_limit"] == 256
+
+    for name, service in compose["services"].items():
+        if name not in {"worker-cpu-1", "worker-cpu-2"}:
+            assert str(service["restart"]).casefold() in {"no", "false"}
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ('restart: "on-failure:3"', 'restart: "no"', "最多3次"),
+        ("mem_limit: 3g", "mem_limit: 2g", "基础栈内存限制合计"),
+        ("memswap_limit: 4g", "memswap_limit: 3g", r"memory\+swap上限必须为4 GiB"),
+        ('SMARTSCAN_OCR_CPU_THREADS: "2"', 'SMARTSCAN_OCR_CPU_THREADS: "4"', "OCR线程"),
+    ],
+)
+def test_cpu_worker_recovery_contract_fails_closed(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    compose = _write_changed(DEFAULT_COMPOSE_FILE, tmp_path / "compose.yml", old, new)
+
+    with pytest.raises(UatConfigError, match=message):
+        _validate(tmp_path, compose=compose)
+
+
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [

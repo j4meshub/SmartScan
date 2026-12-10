@@ -76,7 +76,7 @@ sudo -n /usr/local/libexec/smartscan/smartscan-uat-deployment-preparation status
 
 ### 宿主机余量与loop内余量
 
-“预分配50 GiB后仍保留宿主机15%或200 GiB中的较高者”由loop存储执行器和部署前现场预检保证。应用看到的是50 GiB loop文件系统，不能把200 GiB写入`SMARTSCAN_STORAGE_MIN_FREE_BYTES`，否则上传会永久返回容量不足。因此UAT运行配置固定为：
+根据D-135，“预分配50 GiB后仍固定保留宿主机200 GiB”由loop存储执行器和部署前现场预检保证，并在低于250 GiB时预警。应用看到的是50 GiB loop文件系统，不能把宿主机200 GiB写入`SMARTSCAN_STORAGE_MIN_FREE_BYTES`，否则上传会永久返回容量不足。因此UAT运行配置固定为：
 
 - loop内绝对余量2 GiB；
 - loop内比例余量15%；

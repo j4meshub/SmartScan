@@ -19,7 +19,7 @@
 | 回环入口 | `127.0.0.1:18082` | 唯一发布的宿主机端口 |
 | Nginx增量 | `/etc/nginx/snippets/smartscan-uat-8077.locations.conf` | 只含SmartScan location |
 
-基础容器和上限：PostgreSQL 1 vCPU/2 GiB/256 PID；一次性migrate 0.25/512 MiB/128；API 1.5/2 GiB/512；两个CPU Worker各1.25/2 GiB/256；Web Nginx 0.25/256 MiB/128。AI Worker 1/2 GiB/256和AI Gateway 1/1 GiB/256属于默认关闭的`ai` Profile。基础栈含migrate为5.5 vCPU/8.75 GiB，启用AI后为7.5 vCPU/11.75 GiB，均低于整栈8 vCPU/16 GiB。
+基础容器和上限：PostgreSQL 1 vCPU/2 GiB/256 PID；一次性migrate 0.25/512 MiB/128；API 1.5/2 GiB/512；两个CPU Worker各1.25/3 GiB/256，并固定OCR线程2及`on-failure:3`有限失败重启；主Web0.25/128 MiB/64，loopback-proxy 0.1/64 MiB/32。AI Worker 1/2 GiB/256和AI Gateway 1/1 GiB/256属于默认关闭的`ai` Profile。基础栈含migrate为5.6 vCPU/10.6875 GiB，启用AI后为7.6 vCPU/13.6875 GiB，均低于整栈8 vCPU/16 GiB。
 
 预期名称为`smartscan-uat-postgres-1`、`smartscan-uat-migrate-1`、`smartscan-uat-api-1`、`smartscan-uat-worker-cpu-1-1`、`smartscan-uat-worker-cpu-2-1`、`smartscan-uat-nginx-1`，以及默认不启动的两个AI容器。PostgreSQL、API、Worker和AI Gateway不发布宿主机端口。八个服务的容器根文件系统全部只读；PostgreSQL socket使用16 MiB tmpfs，不使用named volume。
 

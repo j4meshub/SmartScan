@@ -98,9 +98,9 @@ MANIFEST_MEDIA_TYPES = {
     "application/vnd.docker.distribution.manifest.v2+json",
 }
 INSTALLED_ASSET_SHA256 = {
-    "docker-compose.uat.yml": "01b5970c309074a19e5722c8ce2ae2a1a646b69cea6777b29140121cb1d76b37",
+    "docker-compose.uat.yml": "fa4e67139395bd0d14e87603949afa58257c627328053ef02d1ac0526981767e",
     "shared-8077-smartscan-location.conf": "500aee2ae34f6a14e658823588899647ece628b97fb65554132eef95e741d227",
-    "smartscan_uat_validators.py": "27916a63ea05c9fb149255b5ee63edc1bd43b1f4e26ec347266eef6026e0467b",
+    "smartscan_uat_validators.py": "242a53d9094deb9a5e076f877da2fc9da8d69fa80b97bc67bee28b0e55f0d551",
 }
 
 

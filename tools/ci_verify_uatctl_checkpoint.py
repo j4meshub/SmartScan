@@ -738,11 +738,17 @@ def main() -> None:
         item.startswith("no-new-privileges") for item in worker_runtime["HostConfig"]["SecurityOpt"]
     )
     assert worker_runtime["HostConfig"]["NanoCpus"] == 1_250_000_000
-    assert worker_runtime["HostConfig"]["Memory"] == 2 * GIB
+    assert worker_runtime["HostConfig"]["Memory"] == 3 * GIB
+    assert worker_runtime["HostConfig"]["MemorySwap"] == 4 * GIB
+    assert worker_runtime["HostConfig"]["RestartPolicy"] == {
+        "Name": "on-failure",
+        "MaximumRetryCount": 3,
+    }
     assert worker_runtime["HostConfig"]["PidsLimit"] == 256
     assert set(worker_runtime["HostConfig"]["Tmpfs"]) == {"/tmp"}
     assert set(worker_runtime["NetworkSettings"]["Networks"]) == {"smartscan-uat-data"}
     assert any(item == "HOME=/tmp/smartscan-home" for item in worker_runtime["Config"]["Env"])
+    assert any(item == "SMARTSCAN_OCR_CPU_THREADS=2" for item in worker_runtime["Config"]["Env"])
     model_mount = next(
         item
         for item in worker_runtime["Mounts"]

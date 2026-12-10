@@ -772,11 +772,13 @@ def validate_preflight(
         "Docker日志边界必须为8个容器、每个10m×3且位于loop之外",
     )
     filesystem = _find_filesystem(snapshot, storage_root)
-    total = int(filesystem.get("total_bytes", 0))
     available = int(filesystem.get("available_bytes", 0))
     inode_total = int(filesystem.get("inode_total", 0))
     inode_available = int(filesystem.get("inode_available", 0))
-    reserve = max(200 * GIB, int(total * 0.15))
+    # UAT loop后备文件在创建时已经完整物理预分配50 GiB；loop内业务增长
+    # 不再消耗父文件系统的新数据块。共享盘因此使用固定200 GiB硬余量，
+    # 不再把大盘15%比例门槛误当成SmartScan的增量占用。
+    reserve = 200 * GIB
     _require(
         available - quota >= reserve,
         "storage_capacity_insufficient",

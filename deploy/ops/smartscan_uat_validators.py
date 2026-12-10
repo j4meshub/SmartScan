@@ -79,7 +79,6 @@ class StorageSpec:
     backing_bytes: int = BACKING_BYTES
     minimum_usable_bytes: int = MINIMUM_USABLE_BYTES
     minimum_host_reserve_bytes: int = MINIMUM_HOST_RESERVE_BYTES
-    minimum_host_reserve_percent: int = 15
     filesystem_label: str = "smartscan-uat"
     unit_name: str = "mnt-data-smartscan-uat.mount"
     unit_sha256: str = UNIT_SHA256
@@ -362,13 +361,14 @@ class NativeValidators:
         _require(len(host_lines) >= 2, "host_space_evidence_invalid")
         host_parts = host_lines[-1].split()
         _require(len(host_parts) == 2, "host_space_evidence_invalid")
-        host_size = _parse_positive_int(host_parts[0], "host_space_evidence_invalid")
+        _parse_positive_int(host_parts[0], "host_space_evidence_invalid")
         host_available = _parse_positive_int(host_parts[1], "host_space_evidence_invalid")
-        reserve = max(
-            spec.minimum_host_reserve_bytes,
-            host_size * spec.minimum_host_reserve_percent // 100,
+        # 50 GiB后备文件已经完整物理预分配，loop内写入不会继续扩大父盘占用。
+        # 运行态只要求共享父盘保持固定200 GiB硬余量。
+        _require(
+            host_available >= spec.minimum_host_reserve_bytes,
+            "host_reserve_insufficient",
         )
-        _require(host_available >= reserve, "host_reserve_insufficient")
         self.runner.run(["/usr/bin/systemctl", "is-enabled", "--quiet", spec.unit_name])
         self.runner.run(["/usr/bin/systemctl", "is-active", "--quiet", spec.unit_name])
         return ValidationResult.success(
