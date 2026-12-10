@@ -8,11 +8,11 @@
 |---|---|
 | 当前里程碑 | M8公司真实AI UAT与M9共享服务器运行态恢复 |
 | 当前工作包 | `GOV-006` HTTP UAT、真实AI优先与HTTPS生产门禁 |
-| 工作包状态 | 进行中：用户已确认HTTP只继续用于UAT，HTTPS在Android/iOS真机、企微真实登录和正式生产前完成 |
+| 工作包状态 | 完成：HTTP只继续用于受控UAT，真实AI在运行态恢复后优先闭环；HTTPS仍是Android/iOS真机、企微真实登录和正式生产的强制门禁 |
 | 当前分支 | `codex/gov-006-http-uat-ai-first` |
 | 最后验证基线 | 历史控制器状态仍为`basic_uat_verified/complete`；2026-12-10只读现场发现双CPU Worker OOM退出，共享盘97%已用且存在持续写入，AI和企微仍关闭 |
-| 工作包提交 | `5de1c51`：调整HTTP UAT与真实AI优先顺序 |
-| PR | [#142](https://github.com/j4meshub/SmartScan/pull/142)（等待CI与自审） |
+| 工作包提交 | `5de1c51`：调整HTTP UAT与真实AI优先顺序；`5b84feb`：修复Web基础层BusyBox漏洞；`d959995`：固定API契约依赖版本 |
+| PR | [#142](https://github.com/j4meshub/SmartScan/pull/142)（全部适用CI通过并完成自审，等待合并） |
 | 下一工作包 | `OPS-001T` UAT运行态恢复与资源复核；通过后执行`AI-UAT-001`公司真实AI闭环，`OPS-002A`延后到移动真机和企微真实登录前 |
 
 ## 当前工作包进展
@@ -24,6 +24,7 @@
 - 用户决定先恢复运行态，再在现有HTTP H5上跑通公司真实AI；HTTPS延后到Android/iOS真机测试、企微真实登录和正式生产之前。HTTP阶段只使用测试账号和获授权的非敏感数据，不修改Secure OAuth Cookie或移动端HTTPS强制规则。
 - PR #142首次镜像验证使用最新漏洞库发现固定Web基础层的`busybox`、`busybox-binsh`和`ssl_client 1.37.0-r31`存在同一可修复High；修复版本为`1.37.0-r32`。门禁未被忽略或降级，运行镜像改为精确安装并独立核验三个`r32`包；该PR不发布、不接受也不部署新Web候选，服务器保持未修改。
 - 同一PR的全新Python环境解析到FastAPI/Pydantic/Starlette新组合后，OpenAPI精确快照发生漂移，而已有本机验证环境仍通过。这不是业务接口变更；为避免CI、镜像与开发机随发布时间生成不同契约，仓库把已验证的`FastAPI 0.146.0`、`Pydantic 2.14.1`、`pydantic-settings 2.16.0`、`Starlette 1.9.0`和`HTTPX 0.28.1`精确固定。未来升级必须单独审查OpenAPI差异并更新客户端兼容证据。
+- PR #142代码头`d959995`的两套API、Web、Android、iOS和容器作业，以及五个应用镜像、可审计PostgreSQL镜像和真实OCR模型供应链检查全部通过；仅main发布作业按PR边界条件跳过。GOV-006完成自审，本PR未发布镜像、未替换UAT候选且未修改服务器。
 
 - 共同使用人于2026-12-02确认当前活动发布的登录、创建项目、图片上传、CPU处理、智能扫描、连续扫书、预览、JPG导出和PDF导出均正常；PDF含可复制的非空OCR文本。困难倾斜图片保守标记`document_edges_not_found`且原图未丢失；试卷净化尚未产品化，不作为基础UAT阻塞项。JPG/PDF完整下载正常。
 - 当前`shared_entry_verified`已经包含活动发布下的固定Range证据，本工作包复用其摘要，不再次请求或读取下载正文。HTTP入口仍不验收实时相机、企业微信或正式移动端网络安全。
