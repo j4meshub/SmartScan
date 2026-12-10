@@ -23,6 +23,7 @@
 - UAT父盘门禁改为固定200 GiB硬余量并设置250 GiB预警：完整预分配前按“50 GiB + 200 GiB”检查，运行态直接检查200 GiB。loop内部2 GiB/15%及70/85/95阈值保持不变，生产容量决策不随之降低。
 - 自动化结果：资源/预检/控制器专项`127 passed, 8 skipped`；全量Python`731 passed, 45 skipped`，覆盖率87.74%；Ruff检查及204个Python文件格式检查通过；全新临时数据库完整升级到`20261022_0024`后迁移漂移为`No new upgrade operations detected`；UAT配置校验器成功解析新Compose并确认无Secret输出。H5 Node单元测试53项通过，Playwright 10个用例全部显示通过；本机Windows在用例完成后WebServer退出阶段未自行结束，人工终止等待进程，交由PR Linux CI复核命令退出状态。
 - PR #143首轮离线作业按旧行为重新扫描未变化的已激活R5 Web归档，并再次检出D-132已经记录的BusyBox可修复High。该结果没有被忽略或改级；流水线改为仅在候选发布清单字节变化或人工`workflow_dispatch`时扫描变化归档，Compose/控制器改动仍执行六归档内容链、Docker 29、传统daemon、真实OCR和完全离线状态机。新构建镜像继续由容器供应链工作流逐次执行严格Critical及可修复High/Critical扫描。
+- PR #143第二轮Docker 29状态机正确读取到新Compose，但CI运行态断言仍硬编码Worker旧2 GiB值并失败；断言同步为3 GiB内存、4 GiB memory+swap、`on-failure:3`和OCR线程2，继续由真实容器而非仅静态YAML证明资源契约。
 
 - 2026-12-10通过唯一SSH别名完成只读复核。主机身份匹配，控制器完整包含`basic_uat_verified`且`next_required=complete`；50 GiB loop、模型和配置验证通过，真实AI、企微和短信仍关闭。本次未修改服务器。
 - 公开DNS名称在服务器上解析到公网地址并通过8077访问同一SmartScan入口；8077监听全部IPv4/IPv6接口，18082仍只监听回环。因此现有HTTP不是“仅内网/VPN”，但公网可达不等于正式生产安全验收。
