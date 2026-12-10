@@ -27,3 +27,14 @@ SmartScan UAT的50 GiB loop后备文件在创建时已完整物理预分配且�
 ## 回滚
 
 运行时Worker资源可回滚为每个2 GiB、`restart=no`，但现场证据已证明该配置会在真实OCR任务下OOM，因此仅用于诊断，不作为可接受运行状态。仓库Compose升级失败时保留当前容器及其3 GiB运行时配置，不重建容器；共享盘门禁回滚不涉及文件、loop或数据变更。
+
+## 完成证据
+
+PR #143全部适用CI通过并合并为`2c93805b223fc7b5aa92d46ab38a4ebadf260afb`。共同使用人完成root资产人工升级后，2026-12-10只读复核确认：
+
+- 包装器、Python控制器、原生校验器和Compose摘要与合并产物一致；
+- 两个CPU Worker均为running、`OOMKilled=false`、`RestartCount=0`，固定3 GiB内存、4 GiB memory+swap和`on-failure:3`；
+- `/mnt/data`可用`456,295,755,776`字节，高于250 GiB预警线和200 GiB硬门禁；
+- 控制器完整包含`basic_uat_verified`，返回`next_required=complete`和`status=passed`。
+
+因此`OPS-001T`已完成。后续公司真实AI启用由独立`AI-UAT-001`承接，不在本工作包中自动启用AI Profile或修改Secret。

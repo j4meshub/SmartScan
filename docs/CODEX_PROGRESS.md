@@ -8,11 +8,11 @@
 |---|---|
 | 当前里程碑 | M8公司真实AI UAT与M9共享服务器运行态恢复 |
 | 当前工作包 | `OPS-001T` UAT运行态恢复与资源复核 |
-| 工作包状态 | 仓库与现场运行态已完成：双CPU Worker稳定恢复、共享盘归因和固定200 GiB门禁已闭环；仅剩合并后root持久化资产的一次人工升级 |
-| 当前分支 | `codex/ops-001t-runtime-recovery` |
-| 最后验证基线 | 控制器历史状态保持`basic_uat_verified/complete`；两个Worker现均running、无新OOM或重启；`/mnt/data`可用约458 GiB，满足修订后的固定200 GiB硬门禁 |
-| 工作包提交 | `b9d4a271c930f5337f62af83a74379ad4665af41` |
-| PR | `#143`，全部适用CI通过，等待合并 |
+| 工作包状态 | 已完成：仓库、root持久化资产、双CPU Worker运行态、共享盘归因和固定200 GiB门禁全部闭环 |
+| 当前分支 | `codex/ops-001t-closeout` |
+| 最后验证基线 | 控制器完整包含`basic_uat_verified`且`next_required=complete`；两个Worker均running、`OOMKilled=false`、`RestartCount=0`；`/mnt/data`可用约456 GB，满足固定200 GiB硬门禁 |
+| 工作包提交 | PR #143合并提交`2c93805b223fc7b5aa92d46ab38a4ebadf260afb` |
+| PR | `#143`已合并；全部适用CI通过，目标服务器持久化资产已人工升级并完成只读复核 |
 | 下一工作包 | `AI-UAT-001`公司真实AI闭环；`OPS-002A`延后到移动真机和企微真实登录前 |
 
 ## 当前工作包进展
@@ -26,6 +26,8 @@
 - PR #143第二轮Docker 29状态机正确读取到新Compose，但CI运行态断言仍硬编码Worker旧2 GiB值并失败；断言同步为3 GiB内存、4 GiB memory+swap、`on-failure:3`和OCR线程2，继续由真实容器而非仅静态YAML证明资源契约。
 - PR #143第三轮进一步发现Compose只声明3 GiB内存而没有持久化现场已应用的4 GiB memory+swap上限；Docker 29真实inspect因此按门禁失败。Compose、校验器和漂移测试现同时固定`memswap_limit: 4g`，避免未来重建丢失运行态保护。
 - PR #143最终轮全部适用检查通过：常规CI的API、Web、容器、Android和iOS成功；五镜像、可审计PostgreSQL供应链成功；离线工作流的Windows/Linux单测、Docker 29/containerd、独立传统daemon、真实OCR和完全离线状态机成功。变化归档漏洞步骤因候选清单字节未变化而按D-136跳过，新构建镜像仍通过容器供应链两类漏洞门禁。
+- PR #143已合并为`2c93805b223fc7b5aa92d46ab38a4ebadf260afb`。共同使用人随后完成人工root资产升级；只读复核确认包装器、Python控制器、原生校验器和Compose摘要分别为`e71aaca1…5200`、`71892c85…33c9`、`242a53d9…d551`和`fa4e6713…67e`，与合并产物逐字一致。
+- 最终现场复核确认两个CPU Worker均为running、`OOMKilled=false`、`RestartCount=0`，各自固定3 GiB内存、4 GiB memory+swap和`on-failure:3`；采样内存约381 MiB和297 MiB，PID均约65。`/mnt/data`可用`456,295,755,776`字节，继续高于250 GiB预警线。控制器状态完整包含`basic_uat_verified`、`next_required=complete`且`status=passed`，OPS-001T正式完成。
 
 - 2026-12-10通过唯一SSH别名完成只读复核。主机身份匹配，控制器完整包含`basic_uat_verified`且`next_required=complete`；50 GiB loop、模型和配置验证通过，真实AI、企微和短信仍关闭。本次未修改服务器。
 - 公开DNS名称在服务器上解析到公网地址并通过8077访问同一SmartScan入口；8077监听全部IPv4/IPv6接口，18082仍只监听回环。因此现有HTTP不是“仅内网/VPN”，但公网可达不等于正式生产安全验收。

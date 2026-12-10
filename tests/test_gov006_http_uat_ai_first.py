@@ -12,7 +12,7 @@ def test_gov006_orders_ai_uat_before_https_without_approving_http_production() -
     decision = _read("docs/GOV006_HTTP_UAT_AI_FIRST.md")
 
     assert "`GOV-006` HTTP UAT、真实AI优先与HTTPS生产门禁 | 完成" in plan
-    assert "`OPS-001T` UAT运行态恢复与资源复核 | 进行中" in plan
+    assert "`OPS-001T` UAT运行态恢复与资源复核 | 完成" in plan
     assert "`AI-UAT-001` 公司真实AI UAT启用与闭环 | 未开始" in plan
     assert "`OPS-002A` 内部可信 HTTPS 入口 | 未开始 | AI-UAT-001" in plan
     assert "HTTP阶段不得描述为正式生产" in decision
