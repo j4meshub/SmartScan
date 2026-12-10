@@ -42,9 +42,12 @@ jobs:
     outputs:
       changed_service: ${{ steps.release.outputs.changed_service }}
       candidate_active: ${{ steps.release.outputs.candidate_active }}
+      candidate_changed: ${{ steps.release.outputs.candidate_changed }}
     steps:
       - name: 检出代码
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
       - name: 读取单服务变化范围
         id: release
         run: |
@@ -66,6 +69,18 @@ jobs:
             echo "candidate_active=false" >> "$GITHUB_OUTPUT"
           else
             echo "candidate_active=true" >> "$GITHUB_OUTPUT"
+          fi
+          manifest_path="$(python - <<'PY'
+          from tools import smartscan_offline_images as offline
+          print(offline.RELEASE_MANIFEST.relative_to(offline.ROOT).as_posix())
+          PY
+          )"
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            echo "candidate_changed=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "origin/${GITHUB_BASE_REF}...HEAD" -- "$manifest_path"; then
+            echo "candidate_changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "candidate_changed=true" >> "$GITHUB_OUTPUT"
           fi
 
   unit:
@@ -142,6 +157,7 @@ jobs:
           echo "name=${values[0]}" >> "$GITHUB_OUTPUT"
           echo "release_id=${values[1]}" >> "$GITHUB_OUTPUT"
       - name: 严格扫描变化镜像全部Critical漏洞
+        if: needs.scope.outputs.candidate_changed == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           input: .smartscan-offline-transfer/images/${{ steps.changed_archive.outputs.release_id }}/${{ steps.changed_archive.outputs.name }}
@@ -150,6 +166,7 @@ jobs:
           ignore-unfixed: false
           severity: CRITICAL
       - name: 扫描变化镜像可修复High和Critical漏洞
+        if: needs.scope.outputs.candidate_changed == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           input: .smartscan-offline-transfer/images/${{ steps.changed_archive.outputs.release_id }}/${{ steps.changed_archive.outputs.name }}
