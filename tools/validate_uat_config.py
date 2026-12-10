@@ -487,6 +487,10 @@ def validate_compose_contract(
     for name in ("worker-cpu-1", "worker-cpu-2"):
         worker = services[name]
         _require(_memory_bytes(worker["mem_limit"]) == 3 * GIB, f"{name} 内存上限必须为3 GiB")
+        _require(
+            _memory_bytes(worker.get("memswap_limit", 0)) == 4 * GIB,
+            f"{name} memory+swap上限必须为4 GiB",
+        )
         environment = worker.get("environment")
         _require(
             isinstance(environment, dict)

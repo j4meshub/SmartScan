@@ -149,6 +149,7 @@ services:
       migrate: {condition: service_completed_successfully}
     cpus: "1.25"
     mem_limit: 3g
+    memswap_limit: 4g
     pids_limit: 256
     networks: [data]
 

@@ -4,7 +4,7 @@
 
 2026-12-10现场证据确认，两个CPU Worker此前均以`exit=137`、`OOMKilled=true`退出；每个容器的2 GiB硬上限被真实任务推到99.97%，应用日志没有对应异常栈。问题属于运行资源上限不足，不是任务状态机、模型文件或数据库故障。
 
-修复后的固定契约为：每个CPU Worker保持1.25 vCPU和256 PID，将内存上限提高到3 GiB，把`SMARTSCAN_OCR_CPU_THREADS`固定为2，并仅为两个CPU Worker设置`on-failure:3`有限失败重启。其他服务继续`restart: "no"`。基础栈合计5.6 vCPU/10.6875 GiB，启用AI后7.6 vCPU/13.6875 GiB，仍低于8 vCPU/16 GiB整栈上限。
+修复后的固定契约为：每个CPU Worker保持1.25 vCPU和256 PID，将内存上限提高到3 GiB、memory+swap上限固定为4 GiB，把`SMARTSCAN_OCR_CPU_THREADS`固定为2，并仅为两个CPU Worker设置`on-failure:3`有限失败重启。其他服务继续`restart: "no"`。基础栈合计5.6 vCPU/10.6875 GiB，启用AI后7.6 vCPU/13.6875 GiB，仍低于8 vCPU/16 GiB整栈上限。
 
 现场先以可逆`docker update`把两个既有Worker调整到3 GiB和最多3次失败重启，再逐个启动。两个实例均恢复运行，空闲基线分别约373 MiB和289 MiB，未发生重启或新OOM。该运行时修复不改变镜像、数据、网络、数据库、迁移、Nginx或发布映射；仓库Compose是容器未来重建时的持久事实来源。
 

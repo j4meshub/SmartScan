@@ -90,6 +90,7 @@ def test_cpu_workers_have_oom_headroom_and_bounded_recovery() -> None:
     for name in ("worker-cpu-1", "worker-cpu-2"):
         worker = compose["services"][name]
         assert worker["mem_limit"] == "3g"
+        assert worker["memswap_limit"] == "4g"
         assert worker["restart"] == "on-failure:3"
         assert worker["environment"]["SMARTSCAN_OCR_CPU_THREADS"] == "2"
         assert worker["cpus"] == "1.25"
@@ -105,6 +106,7 @@ def test_cpu_workers_have_oom_headroom_and_bounded_recovery() -> None:
     [
         ('restart: "on-failure:3"', 'restart: "no"', "最多3次"),
         ("mem_limit: 3g", "mem_limit: 2g", "基础栈内存限制合计"),
+        ("memswap_limit: 4g", "memswap_limit: 3g", r"memory\+swap上限必须为4 GiB"),
         ('SMARTSCAN_OCR_CPU_THREADS: "2"', 'SMARTSCAN_OCR_CPU_THREADS: "4"', "OCR线程"),
     ],
 )

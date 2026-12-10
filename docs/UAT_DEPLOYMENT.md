@@ -16,7 +16,7 @@
 - `data`、`edge`、`egress`三张网络使用部署当天现场无冲突结果确定的固定CIDR和网关；Compose不允许自动分配。
 - 现有共享Nginx 8077使用独立include，将`/smartscan/`去前缀转发到18082；不占用80/443，不覆盖其他location。
 - HTTP只验收登录、项目、上传、处理、预览、导出、Range及经单独门禁的公司真实AI闭环。共享8077即使可由公开DNS名称访问，也只属于受控UAT；只允许测试账号和获授权的非敏感数据。实时相机、企业微信、正式移动验收和正式生产继续等待HTTPS。
-- 基础栈合计5.6 vCPU/10.6875 GiB，启用AI后7.6 vCPU/13.6875 GiB；整栈不得超过8 vCPU/16 GiB。两个CPU Worker各为3 GiB、OCR线程2并使用`on-failure:3`有限失败重启；其他服务继续`restart: "no"`。八个服务根文件系统只读，所有tmpfs都有明确上限；常驻服务设置CPU、内存、PID和`10m×3`日志轮转。迁移服务不持久化原始容器日志，由控制器保存脱敏失败证据。Docker日志位于loop之外，八容器理论上限不超过240 MiB。
+- 基础栈合计5.6 vCPU/10.6875 GiB，启用AI后7.6 vCPU/13.6875 GiB；整栈不得超过8 vCPU/16 GiB。两个CPU Worker各为3 GiB内存、4 GiB memory+swap、OCR线程2并使用`on-failure:3`有限失败重启；其他服务继续`restart: "no"`。八个服务根文件系统只读，所有tmpfs都有明确上限；常驻服务设置CPU、内存、PID和`10m×3`日志轮转。迁移服务不持久化原始容器日志，由控制器保存脱敏失败证据。Docker日志位于loop之外，八容器理论上限不超过240 MiB。
 - 服务器不保存源码、不现场构建、不使用可变tag。用户已接受`2adbf4f`五个应用镜像及`OPS-REG-003B`可审计PostgreSQL镜像为固定UAT源候选。因GHCR Blob链路连接重置，服务器直接pull路线停止；OPS-001I使用同一六个源digest生成兼容传统Docker load的独立归档和内容映射，归档仍保存原始manifest/config/压缩layer证据，后续自动构建不得替换候选。
 - AI Worker 和 AI Gateway 位于显式 `ai` Profile，默认不启动；运行配置默认关闭真实 Provider。
 - 启用AI前必须重新验证共享宿主机至少200 GiB固定安全余量、双CPU Worker健康和整栈资源；低于250 GiB先预警并暂停新增可选负载。基础栈当前包含PostgreSQL、API、两个CPU Worker、主Web和loopback-proxy；增加AI Worker与AI Gateway后为八个常驻容器，按每容器`10m×3`计算的日志理论上限仍为约240 MiB。一次性migrate服务不得与完整常驻栈并发计算为长期负载。

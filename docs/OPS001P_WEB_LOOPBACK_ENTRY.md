@@ -117,10 +117,10 @@ OPS-001T是冻结后发现的运行资源安全缺陷：真实任务证明两个
 
 | 资产 | 仓库LF SHA-256 |
 |---|---|
-| `deploy/ops/smartscan-uatctl` | `b044fd58d07ab1a7bfd3859b53aaa73ddd04635b42fda913a2fd5b5389e953ce` |
-| `deploy/ops/smartscan_uatctl.py` | `5e736cc38a08d89f178987d8b2329d785a6cee75361bf74ee6fd1ecdb062ef09` |
+| `deploy/ops/smartscan-uatctl` | `e71aaca1f650ffe89deed721f74e8ef3ffe49b4f492b76eddaf7495b5e585200` |
+| `deploy/ops/smartscan_uatctl.py` | `71892c857cfd6e2dfe44ccb912c313ea024e6c1e829e9f7eafd96d92e03933c9` |
 | `deploy/ops/smartscan_uat_validators.py` | `242a53d9094deb9a5e076f877da2fc9da8d69fa80b97bc67bee28b0e55f0d551` |
-| `deploy/compose/docker-compose.uat.yml` | `b15233f93766d86e085d87c2616a7bfc867009abe16cbdfbf914bc4bc1b2fa78` |
+| `deploy/compose/docker-compose.uat.yml` | `fa4e67139395bd0d14e87603949afa58257c627328053ef02d1ac0526981767e` |
 | `deploy/sudoers/smartscan-uatctl`（不变） | `081caf34e05798cc556e495728b6b88ce3b2318a3990ca4351d347a2ffcefef3` |
 | `deploy/nginx/shared-8077-smartscan-location.conf.template`（不安装） | `8f640d848623f51518130b687520a255e26b79f8625ccd3fdc48995b1d14edec` |
 
