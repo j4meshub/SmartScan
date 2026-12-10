@@ -8,11 +8,11 @@
 |---|---|
 | 当前里程碑 | M8公司真实AI UAT与M9共享服务器运行态恢复 |
 | 当前工作包 | `OPS-001T` UAT运行态恢复与资源复核 |
-| 工作包状态 | 进行中：双CPU Worker已按3 GiB/有限重启现场恢复，共享盘归因完成；仓库契约、测试和持久化升级正在闭环 |
+| 工作包状态 | 仓库与现场运行态已完成：双CPU Worker稳定恢复、共享盘归因和固定200 GiB门禁已闭环；仅剩合并后root持久化资产的一次人工升级 |
 | 当前分支 | `codex/ops-001t-runtime-recovery` |
 | 最后验证基线 | 控制器历史状态保持`basic_uat_verified/complete`；两个Worker现均running、无新OOM或重启；`/mnt/data`可用约458 GiB，满足修订后的固定200 GiB硬门禁 |
-| 工作包提交 | 待提交 |
-| PR | 待创建 |
+| 工作包提交 | `b9d4a271c930f5337f62af83a74379ad4665af41` |
+| PR | `#143`，全部适用CI通过，等待合并 |
 | 下一工作包 | `AI-UAT-001`公司真实AI闭环；`OPS-002A`延后到移动真机和企微真实登录前 |
 
 ## 当前工作包进展
@@ -25,6 +25,7 @@
 - PR #143首轮离线作业按旧行为重新扫描未变化的已激活R5 Web归档，并再次检出D-132已经记录的BusyBox可修复High。该结果没有被忽略或改级；流水线改为仅在候选发布清单字节变化或人工`workflow_dispatch`时扫描变化归档，Compose/控制器改动仍执行六归档内容链、Docker 29、传统daemon、真实OCR和完全离线状态机。新构建镜像继续由容器供应链工作流逐次执行严格Critical及可修复High/Critical扫描。
 - PR #143第二轮Docker 29状态机正确读取到新Compose，但CI运行态断言仍硬编码Worker旧2 GiB值并失败；断言同步为3 GiB内存、4 GiB memory+swap、`on-failure:3`和OCR线程2，继续由真实容器而非仅静态YAML证明资源契约。
 - PR #143第三轮进一步发现Compose只声明3 GiB内存而没有持久化现场已应用的4 GiB memory+swap上限；Docker 29真实inspect因此按门禁失败。Compose、校验器和漂移测试现同时固定`memswap_limit: 4g`，避免未来重建丢失运行态保护。
+- PR #143最终轮全部适用检查通过：常规CI的API、Web、容器、Android和iOS成功；五镜像、可审计PostgreSQL供应链成功；离线工作流的Windows/Linux单测、Docker 29/containerd、独立传统daemon、真实OCR和完全离线状态机成功。变化归档漏洞步骤因候选清单字节未变化而按D-136跳过，新构建镜像仍通过容器供应链两类漏洞门禁。
 
 - 2026-12-10通过唯一SSH别名完成只读复核。主机身份匹配，控制器完整包含`basic_uat_verified`且`next_required=complete`；50 GiB loop、模型和配置验证通过，真实AI、企微和短信仍关闭。本次未修改服务器。
 - 公开DNS名称在服务器上解析到公网地址并通过8077访问同一SmartScan入口；8077监听全部IPv4/IPv6接口，18082仍只监听回环。因此现有HTTP不是“仅内网/VPN”，但公网可达不等于正式生产安全验收。
