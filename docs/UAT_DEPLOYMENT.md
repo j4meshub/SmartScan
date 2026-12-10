@@ -15,10 +15,11 @@
 - PostgreSQL是SmartScan专用容器；主Web只连接internal edge且不发布端口。复用同一Web镜像的非root `loopback-proxy`通过专用publish网络只发布`127.0.0.1:18082:8080`；PostgreSQL、API、Worker和AI Gateway均不发布宿主机端口。
 - `data`、`edge`、`egress`三张网络使用部署当天现场无冲突结果确定的固定CIDR和网关；Compose不允许自动分配。
 - 现有共享Nginx 8077使用独立include，将`/smartscan/`去前缀转发到18082；不占用80/443，不覆盖其他location。
-- HTTP只验收登录、项目、上传、处理、预览、导出和Range。实时相机、企业微信及正式移动验收继续等待HTTPS。
+- HTTP只验收登录、项目、上传、处理、预览、导出、Range及经单独门禁的公司真实AI闭环。共享8077即使可由公开DNS名称访问，也只属于受控UAT；只允许测试账号和获授权的非敏感数据。实时相机、企业微信、正式移动验收和正式生产继续等待HTTPS。
 - 基础栈合计5.5 vCPU/8.75 GiB，启用AI后7.5 vCPU/11.75 GiB；整栈不得超过8 vCPU/16 GiB。八个服务根文件系统只读，所有tmpfs都有明确上限；常驻服务设置CPU、内存、PID和`10m×3`日志轮转，全部`restart: "no"`。迁移服务不持久化原始容器日志，由控制器保存脱敏失败证据。Docker日志位于loop之外，八容器理论上限不超过240 MiB。
 - 服务器不保存源码、不现场构建、不使用可变tag。用户已接受`2adbf4f`五个应用镜像及`OPS-REG-003B`可审计PostgreSQL镜像为固定UAT源候选。因GHCR Blob链路连接重置，服务器直接pull路线停止；OPS-001I使用同一六个源digest生成兼容传统Docker load的独立归档和内容映射，归档仍保存原始manifest/config/压缩layer证据，后续自动构建不得替换候选。
 - AI Worker 和 AI Gateway 位于显式 `ai` Profile，默认不启动；运行配置默认关闭真实 Provider。
+- 启用AI前必须重新验证共享宿主机至少200 GiB或15%取高者的安全余量、双CPU Worker健康和整栈资源。基础栈当前包含PostgreSQL、API、两个CPU Worker、主Web和loopback-proxy；增加AI Worker与AI Gateway后为八个常驻容器，按每容器`10m×3`计算的日志理论上限仍为约240 MiB。一次性migrate服务不得与完整常驻栈并发计算为长期负载。
 - 保留应用健康和带令牌的应用指标，不申请19081。可以复用现有Prometheus/Grafana或记录人工检查能力缺口；不部署Alertmanager、Node Exporter，不挂载宿主机`/`、`/proc`或`/sys`。
 - UAT数据允许丢弃和重建，不要求备份，也不启用没有异机目标的WAL归档。
 
@@ -114,6 +115,8 @@ CI使用合成确认夹具，只证明规则可运行；夹具网段、摘要和
 ## 当前外部门禁
 
 截至2026-12-02，loop、OCR模型、配置、四张网络、六镜像、身份、所有权、PostgreSQL健康、空库迁移`20261022_0024`、修复Worker、安全Web、双CPU Worker、最小回环代理、18082、固定合成输入真实OCR、共享Nginx及人工HTTP基础UAT均已完成现场验证，AI关闭。目标状态完整包含`basic_uat_verified`并返回`next_required=complete`。
+
+2026-12-10只读复核不改写上述历史完成事实，但发现两个CPU Worker均因OOM退出；共享数据盘97%已用、低于“15%或200 GiB取高者”的安全余量，且相邻采样间仍有持续写入。当前PostgreSQL、API、主Web和代理仍健康，loop、OCR模型和配置验证通过，AI/企微仍关闭。定位持续写入、恢复双Worker与共享盘安全余量属于`OPS-001T`，通过前不得启用AI Profile或增加写入负载。
 
 共享入口自动检查和完整基础UAT仍是不同状态：8077首页、API前缀、静态资源和Range先完成`shared_entry_verified`；共同使用人随后完成登录、项目、上传、CPU处理、OCR非空、预览、JPG/PDF和完整下载，隐私保护人工证据绑定当前自动证据后记录`basic_uat_verified`。控制器没有读取管理员密码，HTTP环境继续明确排除实时相机、企微和正式移动网络安全。详见[OPS-001P2固定OCR运行冒烟与基础UAT证据门禁](OPS001P2_OCR_SMOKE_AND_BASIC_UAT.md)。
 
