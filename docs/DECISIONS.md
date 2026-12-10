@@ -1034,3 +1034,10 @@
 - AI边界：用户入口HTTP不阻塞服务器端真实AI UAT；AI Gateway仍必须使用固定HTTPS Provider、DNS/TLS/IP固定、禁重定向、服务器本地Secret、费用和数据政策门禁。AI内部接口不通过8077或宿主机端口公开。
 - 现场阻塞：2026-12-10只读复核确认历史控制器仍为`basic_uat_verified/complete`，但两个CPU Worker已OOM退出；共享数据盘97%已用、可用空间低于“总量15%或200 GiB取高者”的安全线，并在相邻采样间继续下降。先执行`OPS-001T`定位持续写入、恢复余量和核心运行态，再执行`AI-UAT-001`；历史OPS-001证据不重置，现场异常也不得被历史状态掩盖。
 - 生产边界：正式生产继续依赖`OPS-002A`、`OPS-005`和`OPS-004`。企微OAuth state Cookie保持Secure；Android/iOS非回环服务地址继续强制HTTPS，不通过放宽客户端安全规则迁就HTTP。
+
+## D-132：Web基础层可修复BusyBox High继续精确修复
+
+- 日期：2026-12-10
+- 新证据：PR #142的最新Trivy数据在固定Web基础层检出`busybox`、`busybox-binsh`和`ssl_client 1.37.0-r31`对应的可修复High，修复版本为`1.37.0-r32`。这是漏洞数据更新后的供应链证据，不是GOV-006文档变更造成的运行缺陷。
+- 决策：继续执行零可修复High/Critical门禁，不忽略CVE、不改级也不使用VEX绕过。Web Dockerfile精确安装三个`1.37.0-r32`包，流水线独立核验实际版本并重新扫描；精确版本不可取得时构建失败关闭。
+- 发布边界：PR验证不发布、不自动接受或部署新Web镜像，也不替换当前UAT活动digest。未来如需部署该代码产生的Web，仍须形成完整固定digest、SBOM、SLSA、漏洞、离线归档和用户接受证据。
