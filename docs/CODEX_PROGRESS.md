@@ -11,8 +11,8 @@
 | 工作包状态 | 进行中：用户已确认HTTP只继续用于UAT，HTTPS在Android/iOS真机、企微真实登录和正式生产前完成 |
 | 当前分支 | `codex/gov-006-http-uat-ai-first` |
 | 最后验证基线 | 历史控制器状态仍为`basic_uat_verified/complete`；2026-12-10只读现场发现双CPU Worker OOM退出，共享盘97%已用且存在持续写入，AI和企微仍关闭 |
-| 工作包提交 | 待本工作包中文提交与PR |
-| PR | 待创建 |
+| 工作包提交 | `5de1c51`：调整HTTP UAT与真实AI优先顺序 |
+| PR | [#142](https://github.com/j4meshub/SmartScan/pull/142)（等待CI与自审） |
 | 下一工作包 | `OPS-001T` UAT运行态恢复与资源复核；通过后执行`AI-UAT-001`公司真实AI闭环，`OPS-002A`延后到移动真机和企微真实登录前 |
 
 ## 当前工作包进展
