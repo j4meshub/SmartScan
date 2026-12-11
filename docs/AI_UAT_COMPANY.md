@@ -22,6 +22,8 @@
 
 ## 首次接受的制品及部署顺序
 
+首次制品已完成导入，现场启动因缺少 Alembic 迁移文件而退出。该制品保留为历史接受记录。替代制品必须用原始默认进程启动，在只读根、有界 tmpfs、关闭自动迁移的条件下核对临时 PostgreSQL 版本并通过 HTTP 健康检查。CI 使用隔离网络和合成 Provider，真实公司认证与结果回传另作现场验证。替代镜像、归档与映射须重新接受，已录入的 Key 继续保留。
+
 共同使用人接受了主线提交 `5041f226bcdc0a306d2ab1a280662b5f8b17bf26` 的独立网关候选。按需运行 48737785186 的映射原始字节保存在 `deploy/releases/company-ai-trial-map.json`，SHA-256 为 `9571fc4e4b60742d0ccfdbe246e122941189648cb7301f0a55aca99fe527c08c`。保留原始制品中的 candidate 字段，接受决定单独记录在 D-138。基础 UAT 的五项来源及其历史验收仍绑定原发布。
 
 1. 在普通用户目录 `~/smartscan-company-ai-trial` 暂存固定归档、映射、核验和录入工具、Compose 叠加文件及无密钥 Provider 配置。目录权限 0700，文件权限 0600。普通部署用户通过 `python3 -I ~/smartscan-company-ai-trial/company_ai_trial_archive.py verify` 重新计算归档及各层摘要。

@@ -51,6 +51,8 @@ jobs:
           ignore-unfixed: true
           severity: HIGH,CRITICAL
           vuln-type: os,library
+      - name: 预取固定 PostgreSQL 和迁移测试镜像
+        run: bash tools/ci_company_ai_startup.sh fixtures
       - name: 准备 Docker 29 containerd 离线导入环境
         uses: docker/setup-docker-action@7ec28a010822b4626af4874f9448a4b05ac6f3e5
         with:
@@ -73,6 +75,12 @@ jobs:
           assert (os.getuid(), os.getgid()) == (10001, 10001)
           print("uid=10001 gid=10001 zero_cost_trial=passed")
           ' < deploy/compose/company-ai-provider.json.template
+      - name: 验证离线归档的默认启动和健康
+        run: bash tools/ci_company_ai_startup.sh smoke "$(jq -er .gateway.local_tag candidate-map.json)"
+      - name: 记录待接受制品摘要
+        run: |
+          jq -r '.gateway | {source,platform_manifest,config_digest,archive_name,archive_size,archive_sha256}' candidate-map.json
+          sha256sum candidate-map.json
       - name: 保存待接受归档与映射
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
