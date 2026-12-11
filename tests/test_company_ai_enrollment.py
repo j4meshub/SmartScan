@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import stat
 from pathlib import Path
@@ -5,7 +7,51 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tools import company_ai_trial_archive as archive
 from tools import enroll_uat_company_ai_key as enrollment
+from tools.smartscan_offline_images import load_release
+
+
+def test_accepted_trial_matches_active_base_and_profile():
+    root = Path(__file__).resolve().parents[1]
+    raw = (root / "deploy/releases/company-ai-trial-map.json").read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == archive.MAP_SHA
+    mapping = json.loads(raw)
+    base = load_release()
+    assert base.raw_sha256 == mapping["base_manifest_sha256"]
+    assert mapping["unchanged_sources"] == {
+        image.service: image.source for image in base.images if image.service != "ai-gateway"
+    }
+    gateway = mapping["gateway"]
+    assert (gateway["archive_name"], gateway["archive_size"], gateway["archive_sha256"]) == (
+        archive.ARCHIVE,
+        archive.ARCHIVE_SIZE,
+        archive.ARCHIVE_SHA,
+    )
+    overlay = yaml.safe_load(
+        (root / "deploy/compose/docker-compose.uat-company-ai.yml").read_bytes()
+    )
+    assert overlay["services"]["ai-gateway"]["image"] == gateway["local_tag"]
+    assert overlay["services"]["ai-gateway"]["pull_policy"] == "never"
+
+
+@pytest.mark.skipif(not hasattr(os, "memfd_create"), reason="Linux 密封内存文件")
+def test_import_only_uses_verified_immutable_bytes(monkeypatch):
+    import io
+
+    data = b"synthetic archive bytes"
+    monkeypatch.setattr(archive, "ARCHIVE_SIZE", len(data))
+    monkeypatch.setattr(archive, "ARCHIVE_SHA", hashlib.sha256(data).hexdigest())
+    for payload in (data, b"x" * len(data), data[:-1], data + b"x"):
+        with os.fdopen(os.memfd_create("test", os.MFD_ALLOW_SEALING), "w+b", buffering=0) as sealed:
+            if payload == data:
+                archive.sealed_archive(io.BytesIO(payload), sealed)
+                assert sealed.read() == data
+                with pytest.raises(PermissionError):
+                    sealed.write(b"x")
+            else:
+                with pytest.raises(ValueError):
+                    archive.sealed_archive(io.BytesIO(payload), sealed)
 
 
 def test_company_ai_overlay_scopes_raw_key_to_gateway_only():
