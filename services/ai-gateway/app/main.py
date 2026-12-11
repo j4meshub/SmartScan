@@ -105,7 +105,7 @@ def _network_error_status(code: str) -> int:
 
 
 def _reliability_error_status(code: str) -> int:
-    if code in {"ai_business_context_invalid", "ai_single_call_trial_used"}:
+    if code == "ai_business_context_invalid":
         return 409
     if code == "ai_circuit_open":
         return 503

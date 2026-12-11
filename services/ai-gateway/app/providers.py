@@ -158,7 +158,6 @@ class ProviderDefinition(BaseModel):
     requests_per_minute: int = Field(default=10, ge=1, le=600)
     daily_cost_limit_usd: Decimal = Field(default=Decimal("10.000000"), ge=0, decimal_places=6)
     max_cost_per_request_usd: Decimal = Field(default=Decimal("0.050000"), ge=0, decimal_places=6)
-    single_call_trial: bool = False
     circuit_failure_threshold: int = Field(default=3, ge=1, le=20)
     circuit_open_seconds: int = Field(default=60, ge=5, le=3600)
 
@@ -246,8 +245,6 @@ class ProviderDefinition(BaseModel):
             raise ValueError(
                 "zero cost requires a custom provider with both cost limits set to zero"
             )
-        if self.single_call_trial and (self.max_retries != 0 or self.concurrency_limit != 1):
-            raise ValueError("single call trial requires no retries and a concurrency limit of one")
         maximum_call_cost = self.max_cost_per_request_usd * (self.max_retries + 1)
         if self.daily_cost_limit_usd < maximum_call_cost:
             raise ValueError("daily cost limit must cover one worst-case call")

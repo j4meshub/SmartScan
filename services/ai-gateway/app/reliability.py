@@ -145,10 +145,6 @@ class ReliabilityStore:
                 ):
                     raise ReliabilityError("ai_business_context_invalid")
             self._lock_provider(session, provider_id)
-            if definition.single_call_trial and session.scalar(
-                select(AiProviderCall.id).where(AiProviderCall.provider_id == provider_id).limit(1)
-            ):
-                raise ReliabilityError("ai_single_call_trial_used")
             state = self._state(session, provider_id, now)
             self._expire_stale_calls(session, provider_id, state, now)
             if (

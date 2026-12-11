@@ -394,24 +394,7 @@ def test_internal_zero_cost_is_rate_limited_and_audited(session_factory):
         store.start_attempt(definition, second)
 
 
-def test_single_trial_is_consumed_across_restarts_even_after_failure(session_factory):
-    definition = provider_definition(
-        kind="custom_vlm",
-        daily_cost_limit_usd=0,
-        max_cost_per_request_usd=0,
-        max_retries=0,
-        concurrency_limit=1,
-        single_call_trial=True,
-    )
-    store = reliability.ReliabilityStore(session_factory, clock=lambda: NOW)
-    first = store.admit_call(definition, "extract_title")
-    store.finish_call(definition, first, error_code="provider_timeout")
-    restarted = reliability.ReliabilityStore(session_factory, clock=lambda: NOW + timedelta(days=1))
-    with pytest.raises(reliability.ReliabilityError, match="ai_single_call_trial_used"):
-        restarted.admit_call(definition, "extract_title")
-
-
-def test_company_trial_template_matches_one_h5_complex_ocr_call():
+def test_company_trial_template_covers_normal_h5_recommended_tasks(session_factory):
     from services.api.app.ai_business import requested_tasks_for
     from services.api.app.models import ScanProject
 
@@ -419,11 +402,21 @@ def test_company_trial_template_matches_one_h5_complex_ocr_call():
     payload = json.loads(template.read_bytes())
     payload.update(base_url="https://example.invalid/v1", model="fixture")
     definition = providers.ProviderDefinition.model_validate(payload)
-    requested = requested_tasks_for(ScanProject(mode="document"), "complex_ocr")
-    assert requested == ("ocr_formula",)
-    assert definition.capabilities == {tasks.TASK_CAPABILITIES[tasks.TaskType.OCR_FORMULA]}
-    assert definition.single_call_trial and definition.max_retries == 0
+    requested = requested_tasks_for(ScanProject(mode="document"), "recommended")
+    assert requested == ("classify_page", "detect_orientation", "extract_title")
+    assert definition.capabilities == {
+        tasks.TASK_CAPABILITIES[tasks.TaskType(t)] for t in requested
+    }
+    assert definition.concurrency_limit == 1 and definition.max_retries == 0
     assert definition.max_cost_per_request_microusd == definition.daily_cost_limit_microusd == 0
+    store = reliability.ReliabilityStore(session_factory, clock=lambda: NOW)
+    for task_type in requested:
+        call = store.admit_call(definition, task_type)
+        attempt, _ = store.start_attempt(definition, call)
+        store.finish_attempt(call, attempt, error_code=None)
+        store.finish_call(definition, call, error_code=None)
+    assert store.status(definition)["attempts_last_minute"] == 3
+    assert store.status(definition)["charged_cost_microusd_today"] == 0
 
 
 @pytest.mark.parametrize(
@@ -432,11 +425,9 @@ def test_company_trial_template_matches_one_h5_complex_ocr_call():
         {"max_cost_per_request_usd": 0, "daily_cost_limit_usd": 0},
         {"kind": "custom_vlm", "max_cost_per_request_usd": 0},
         {"kind": "custom_vlm", "daily_cost_limit_usd": 0},
-        {"single_call_trial": True, "concurrency_limit": 1, "max_retries": 1},
-        {"single_call_trial": True, "concurrency_limit": 2, "max_retries": 0},
     ],
 )
-def test_provider_rejects_ambiguous_cost_or_trial_configuration(changes):
+def test_provider_rejects_ambiguous_zero_cost_configuration(changes):
     with pytest.raises(ValueError):
         provider_definition(**changes)
 

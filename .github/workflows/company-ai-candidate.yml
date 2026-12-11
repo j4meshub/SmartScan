@@ -68,9 +68,10 @@ jobs:
           p = json.load(sys.stdin)
           p.update(base_url="https://example.invalid/v1", model="fixture")
           d = ProviderDefinition.model_validate(p)
-          assert d.single_call_trial and d.max_cost_per_request_microusd == d.daily_cost_limit_microusd == 0
+          assert d.max_cost_per_request_microusd == d.daily_cost_limit_microusd == 0
+          assert (d.concurrency_limit, d.requests_per_minute, d.max_retries) == (1, 3, 0)
           assert (os.getuid(), os.getgid()) == (10001, 10001)
-          print("uid=10001 gid=10001 single_call_trial=passed")
+          print("uid=10001 gid=10001 zero_cost_trial=passed")
           ' < deploy/compose/company-ai-provider.json.template
       - name: 保存待接受归档与映射
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
