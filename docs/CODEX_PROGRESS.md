@@ -1,21 +1,28 @@
 # SmartScan 长任务进度
 
-更新时间：2026-12-10
+更新时间：2026-12-11
 
 ## 当前断点
 
 | 项目 | 当前值 |
 |---|---|
 | 当前里程碑 | M8公司真实AI UAT与M9共享服务器运行态恢复 |
-| 当前工作包 | `OPS-001T` UAT运行态恢复与资源复核 |
-| 工作包状态 | 已完成：仓库、root持久化资产、双CPU Worker运行态、共享盘归因和固定200 GiB门禁全部闭环 |
-| 当前分支 | `codex/ops-001t-closeout` |
+| 当前工作包 | `AI-UAT-001` 公司真实 AI 联调 |
+| 工作包状态 | 进行中。Windows 合成图直连通过，UAT 宿主机到认证入口可达，SmartScan 真实任务结果回传待验证 |
+| 当前分支 | `codex/ai-uat-001-company-ai` |
 | 最后验证基线 | 控制器完整包含`basic_uat_verified`且`next_required=complete`；两个Worker均running、`OOMKilled=false`、`RestartCount=0`；`/mnt/data`可用约456 GB，满足固定200 GiB硬门禁 |
-| 工作包提交 | PR #143合并提交`2c93805b223fc7b5aa92d46ab38a4ebadf260afb` |
-| PR | `#143`已合并；全部适用CI通过，目标服务器持久化资产已人工升级并完成只读复核 |
-| 下一工作包 | `AI-UAT-001`公司真实AI闭环；`OPS-002A`延后到移动真机和企微真实登录前 |
+| 上一工作包 | `OPS-001T` 运行态恢复完成，PR #143、#144 已合并 |
+| 下一现场步骤 | 核准 AI Gateway 制品、服务配置和单任务预算，在人工 SSH 终端录入专用 Key；首次任务只用合成图 |
 
 ## 当前工作包进展
+
+- 用户在 Windows 以 Bearer 认证查询模型列表，再向 Chat Completions 发送 4877 字节的合成 PNG。图片以 `image_url` 内联，返回 `SMARTSCAN 2026`。该次测试覆盖读图，SmartScan 的严格结构化响应仍待公司代理实测。
+- UAT 主机身份复核通过。从宿主机直连批准的 HTTPS 网关，请求模型列表且不带认证，DNS 成功、TLS 校验结果为 0、HTTP 401，总耗时 2.45 秒。未启用 AI Profile，容器出站、任务授权、候选回传及用户接受尚待现场验证。
+- 网关现有发送路径能生成 Chat 多模态请求，原返回路径把整个 Chat 响应作为任务 JSON 校验。本次补充单一完整 assistant 消息的解包和原有任务绑定校验。密钥隔离与验收顺序见[公司 AI 首次联调](AI_UAT_COMPANY.md)。
+
+- PR #145 首次 CI 发现旧的顺序测试把 AI-UAT-001 永久固定在“未开始”。测试改为核对真实依赖，保留 HTTPS、企微和生产安全边界断言。针对计划和录入的本机测试 4 项通过，Linux root 专项由 CI 执行。
+
+## OPS-001T 历史验证
 
 - `OPS-001T`现场诊断确认两个CPU Worker历史退出均为`exit=137`和`OOMKilled=true`，固定2 GiB上限；日志仅有正常租约/OCR记录，没有应用异常栈。单实例恢复后在真实待处理任务中达到`1.999 GiB / 2 GiB`（99.97%），形成可重复的内存门禁证据。
 - 现场以可逆方式只调整两个固定Worker：内存3 GiB、总memory+swap 4 GiB、`on-failure:3`，随后顺序启动。两个实例均running、`OOMKilled=false`、`RestartCount=0`，空闲内存约373 MiB和289 MiB；未修改镜像、数据库、迁移、网络、Nginx或其他项目对象。

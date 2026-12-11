@@ -1,0 +1,6 @@
+# 仅供公司 AI 联调显式叠加。基础 UAT 独立运行。
+services:
+  ai-gateway:
+    env_file:
+      - path: /etc/smartscan/uat/company-ai-key.env
+        format: raw
