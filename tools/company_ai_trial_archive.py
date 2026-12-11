@@ -9,12 +9,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path("/home/szhzx/smartscan-company-ai-trial")
+ROOT = Path("/home/szhzx/smartscan-company-ai-trial-3b3a2617c8ce")
 LIBEXEC = Path("/usr/local/libexec/smartscan")
-MAP_SHA = "9571fc4e4b60742d0ccfdbe246e122941189648cb7301f0a55aca99fe527c08c"
-ARCHIVE_SHA = "a88565d23db536dad48e750874022738ce15ed981dfbcbabf5e07f2e379e9f80"
-ARCHIVE = "smartscan-ai-gateway-90a8b306f3d1-linux-amd64.docker.tar"
-ARCHIVE_SIZE = 100915200
+MAP_SHA = "0bf7fbed7bd92c834c0fdd468f6e9929b6551caa8d8598b10433b4c6dac2f304"
+MAP_SIZE = 5651
+ARCHIVE_SHA = "f9506f8b9b16cf85e3a96741d00e90dceab138c3d7c78d971dd958bb268459ba"
+ARCHIVE = "smartscan-ai-gateway-3b3a2617c8ce-linux-amd64.docker.tar"
+ARCHIVE_SIZE = 100945920
 
 
 def checked_file(path, size):
@@ -71,7 +72,7 @@ def prepare(action):
     sys.path.insert(0, str(LIBEXEC))
     from smartscan_uatctl import Controller
 
-    with checked_file(ROOT / "candidate-map.json", 5063) as manifest:
+    with checked_file(ROOT / "candidate-map.json", MAP_SIZE) as manifest:
         fcntl.flock(manifest, fcntl.LOCK_EX | fcntl.LOCK_NB)
         raw = manifest.read()
         if hashlib.sha256(raw).hexdigest() != MAP_SHA:

@@ -16,6 +16,7 @@ def test_accepted_trial_matches_active_base_and_profile():
     root = Path(__file__).resolve().parents[1]
     raw = (root / "deploy/releases/company-ai-trial-map.json").read_bytes()
     assert hashlib.sha256(raw).hexdigest() == archive.MAP_SHA
+    assert len(raw) == archive.MAP_SIZE
     mapping = json.loads(raw)
     base = load_release()
     assert base.raw_sha256 == mapping["base_manifest_sha256"]
@@ -23,6 +24,7 @@ def test_accepted_trial_matches_active_base_and_profile():
         image.service: image.source for image in base.images if image.service != "ai-gateway"
     }
     gateway = mapping["gateway"]
+    assert archive.ROOT.name.endswith(gateway["source"].rsplit(":", 1)[1][:12])
     assert (gateway["archive_name"], gateway["archive_size"], gateway["archive_sha256"]) == (
         archive.ARCHIVE,
         archive.ARCHIVE_SIZE,
