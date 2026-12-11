@@ -32,6 +32,7 @@ from .tasks import (
     task_schema_catalog,
     validate_result,
     validate_task,
+    validate_wire_result,
     validation_error_details,
 )
 
@@ -351,7 +352,9 @@ def create_app() -> FastAPI:
             code = str(exc)
             raise HTTPException(status_code=_network_error_status(code), detail=code) from exc
         try:
-            result, disposition = validate_result(task, network_result.provider_output)
+            result, disposition = validate_wire_result(
+                task, adapter.definition.api_style, network_result.provider_output
+            )
             evidence = build_result_evidence(adapter, task, result, disposition)
         except (ValidationError, StructuredTaskError, TypeError) as exc:
             executor.finish_output_rejected(

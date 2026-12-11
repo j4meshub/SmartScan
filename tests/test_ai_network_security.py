@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import importlib
 import json
 import sys
@@ -663,6 +665,70 @@ def test_execute_endpoint_returns_validated_evidence_without_secrets(
     assert "never-return-this-secret" not in response.text
     assert "vision.example" not in response.text
     assert "media.example" not in response.text
+
+
+def test_chat_execute_sends_inline_png_and_validates_assistant_result(monkeypatch):
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAsTj2FAAAAABJRU5ErkJggg=="
+    )
+    task = task_payload()
+    media = media_reference().model_dump(mode="json")
+    for target in (task["context"]["media"], media):
+        target.update(sha256=hashlib.sha256(png).hexdigest(), mime_type="image/png")
+    task["context"]["media"].update(width=1, height=1)
+    media.update(access_token="AbCdEfGhIjKlMnOpQrStUvWxYz012345", byte_size=len(png))
+    adapter = provider_adapter(
+        api_style="openai_chat", media_transfer_mode="inline_data_url", media_url_prefixes=[]
+    )
+    registry = providers.ProviderRegistry([adapter.definition], {"VISION_API_KEY": "test-only"})
+    choice = {
+        "finish_reason": "stop",
+        "message": {"role": "assistant", "content": result_payload().decode()},
+    }
+    sender = FakeSender(json.dumps({"choices": [choice]}).encode())
+    transport = network.SecureProviderTransport(
+        FakeResolver({"vision.example": ("8.8.8.8",)}), sender, clock=lambda: NOW
+    )
+    monkeypatch.setattr(main, "get_registry", lambda: registry)
+    monkeypatch.setattr(main, "get_network_transport", lambda: transport)
+    monkeypatch.setattr(
+        main,
+        "get_internal_media_client",
+        lambda: SimpleNamespace(fetch=lambda _: SimpleNamespace(content=png)),
+    )
+    with TestClient(main.create_app()) as client:
+        response = client.post("/v1/tasks/vision-main/execute", json={"task": task, "media": media})
+    assert response.status_code == 200
+    assert response.json()["evidence"]["result"]["label"] == "exam"
+    (request,) = sender.requests
+    assert request.target == "/v1/chat/completions"
+    body = json.loads(request.body)
+    assert body["messages"][0]["content"][1] == {
+        "type": "image_url",
+        "image_url": {"url": "data:image/png;base64," + base64.b64encode(png).decode()},
+    }
+    assert body["response_format"]["json_schema"]["strict"] is True
+    assert media["access_token"].encode() not in request.body
+
+
+@pytest.mark.parametrize(
+    "reason, message",
+    [
+        ("length", {"role": "assistant", "content": result_payload().decode()}),
+        ("stop", {"role": "assistant", "content": "SMARTSCAN 2026"}),
+        (
+            "stop",
+            {"role": "assistant", "content": result_payload().decode(), "refusal": "declined"},
+        ),
+        ("stop", {"role": "user", "content": result_payload().decode()}),
+    ],
+)
+def test_chat_rejects_incomplete_or_invalid_result(reason, message):
+    payload = json.dumps({"choices": [{"finish_reason": reason, "message": message}]}).encode()
+    with pytest.raises(tasks.StructuredTaskError):
+        tasks.validate_wire_result(
+            tasks.validate_task(task_payload()), providers.ApiStyle.OPENAI_CHAT, payload
+        )
 
 
 def test_execute_endpoint_mock_mode_is_deterministic_and_never_calls_network(

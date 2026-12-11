@@ -18,7 +18,7 @@ from pydantic import (
     model_validator,
 )
 
-from .providers import BaseProviderAdapter, MediaTransferMode, ProviderCapability
+from .providers import ApiStyle, BaseProviderAdapter, MediaTransferMode, ProviderCapability
 
 SCHEMA_VERSION = "1.0"
 MAX_PROVIDER_OUTPUT_BYTES = 64 * 1024
@@ -497,6 +497,30 @@ def parse_provider_output(payload: bytes | str | Mapping[str, Any]) -> dict[str,
     if not isinstance(decoded, dict):
         raise StructuredTaskError("provider_output_must_be_object")
     return decoded
+
+
+def validate_wire_result(
+    task: StructuredTask, api_style: ApiStyle, payload: bytes
+) -> tuple[StructuredResult, ResultDisposition]:
+    decoded = parse_provider_output(payload)
+    if api_style == ApiStyle.OPENAI_CHAT and "choices" in decoded:
+        choices = decoded["choices"]
+        if not isinstance(choices, list) or len(choices) != 1:
+            raise StructuredTaskError("chat_choice_invalid")
+        choice = choices[0]
+        if not isinstance(choice, dict) or choice.get("finish_reason") != "stop":
+            raise StructuredTaskError("chat_completion_incomplete")
+        message = choice.get("message")
+        if (
+            not isinstance(message, dict)
+            or message.get("role") != "assistant"
+            or message.get("refusal") is not None
+            or message.get("tool_calls") is not None
+            or not isinstance(message.get("content"), str)
+        ):
+            raise StructuredTaskError("chat_message_invalid")
+        return validate_result(task, message["content"])
+    return validate_result(task, decoded)
 
 
 def validate_result(
