@@ -62,6 +62,11 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
       - name: 准备证据目录
         run: mkdir -p container-evidence
+      - name: 验证 AI 网关生产默认启动与数据库版本
+        if: matrix.service == 'ai-gateway'
+        run: |
+          bash tools/ci_company_ai_startup.sh fixtures
+          bash tools/ci_company_ai_startup.sh smoke "local/${{ matrix.image }}:${{ github.sha }}"
       - name: 验证Worker视觉运行库
         if: matrix.service == 'worker'
         run: |

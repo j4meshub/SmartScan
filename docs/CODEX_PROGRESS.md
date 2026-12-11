@@ -9,12 +9,15 @@
 | 当前里程碑 | M8公司真实AI UAT与M9共享服务器运行态恢复 |
 | 当前工作包 | `AI-UAT-001` 公司真实 AI 联调 |
 | 工作包状态 | 进行中。Windows 合成图直连通过，UAT 宿主机到认证入口可达，SmartScan 真实任务结果回传待验证 |
-| 当前分支 | `codex/ai-uat-001-accepted-gateway` |
+| 当前分支 | `codex/ai-uat-001-gateway-startup` |
 | 最后验证基线 | 控制器完整包含`basic_uat_verified`且`next_required=complete`；两个Worker均running、`OOMKilled=false`、`RestartCount=0`；`/mnt/data`可用约456 GB，满足固定200 GiB硬门禁 |
 | 上一工作包 | `OPS-001T` 运行态恢复完成，PR #143、#144 已合并 |
-| 下一现场步骤 | 网关镜像、归档与映射已接受。准备普通用户暂存及归档复核后，由共同使用人在 SSH 隐藏录入 Key，再验证网关容器的认证和合成图任务回传 |
+| 下一现场步骤 | Key 已录入。原网关默认进程启动失败。等待修复制品通过生产启动检查、用户接受后，再验证容器认证、精确模型和合成图任务回传 |
 
 ## 当前工作包进展
+
+- 已接受的网关离线归档和 Docker 29 运行时身份验证通过。现场以默认命令启动后约 13 秒退出，退出码为 0，重启次数 0，未发生 OOM。脱敏堆栈在 `ensure_database_current → head_revision` 抛出 Alembic `CommandError`，镜像缺少迁移脚本目录。健康和公司模型认证均未通过现场验证，AI Worker 未启动。
+- 修复在网关最终镜像内随源码复制 Alembic 配置和版本链，并固定共享模块从 `/app` 加载。合并前镜像和待接受离线归档各用默认 CMD 对接由固定 Ops 镜像迁移到 `20261022_0024` 的临时 PostgreSQL。验收检查真实 HTTP 200、provider 模式和就绪数量；使用合成配置和隔离网络。
 
 - D-138 固定此次接受的公司网关，Compose 的可选叠加文件引用精确本地 Tag。离线工具复用既有控制器内容与运行时身份校验，基础发布和现场基础 UAT 历史保持独立。
 

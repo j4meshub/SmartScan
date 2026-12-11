@@ -6,7 +6,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml ./
 COPY services ./services
+COPY alembic.ini ./
+COPY migrations ./migrations
 RUN pip install --no-cache-dir .
+# 网关从自己的工作目录启动，共享模块按源码位置查找同一镜像内的 Alembic 资产。
+ENV PYTHONPATH=/app
 WORKDIR /app/services/ai-gateway
 RUN useradd --create-home --uid 10001 smartscan && chown -R smartscan:smartscan /app
 USER smartscan
