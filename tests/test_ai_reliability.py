@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import logging
 import sys
 from datetime import UTC, datetime, timedelta
@@ -370,6 +371,65 @@ def test_concurrency_rate_and_daily_budget_gates_share_database_state(session_fa
     store.finish_call(budget, budget_call, error_code=None)
     with pytest.raises(reliability.ReliabilityError, match="ai_daily_cost_limit_exceeded"):
         store.admit_call(budget, "classify_page")
+
+
+def test_internal_zero_cost_is_rate_limited_and_audited(session_factory):
+    store = reliability.ReliabilityStore(session_factory, clock=lambda: NOW)
+    definition = provider_definition(
+        kind="custom_vlm",
+        daily_cost_limit_usd=0,
+        max_cost_per_request_usd=0,
+        requests_per_minute=1,
+        max_retries=0,
+    )
+    first = store.admit_call(definition, "extract_title")
+    attempt, _ = store.start_attempt(definition, first)
+    store.finish_attempt(first, attempt, error_code=None)
+    store.finish_call(definition, first, error_code=None)
+    status = store.status(definition)
+    assert status["attempts_last_minute"] == 1
+    assert status["charged_cost_microusd_today"] == 0
+    second = store.admit_call(definition, "extract_title")
+    with pytest.raises(reliability.ReliabilityError, match="ai_rate_limit_exceeded"):
+        store.start_attempt(definition, second)
+
+
+def test_company_trial_template_covers_normal_h5_recommended_tasks(session_factory):
+    from services.api.app.ai_business import requested_tasks_for
+    from services.api.app.models import ScanProject
+
+    template = Path(__file__).parents[1] / "deploy/compose/company-ai-provider.json.template"
+    payload = json.loads(template.read_bytes())
+    payload.update(base_url="https://example.invalid/v1", model="fixture")
+    definition = providers.ProviderDefinition.model_validate(payload)
+    requested = requested_tasks_for(ScanProject(mode="document"), "recommended")
+    assert requested == ("classify_page", "detect_orientation", "extract_title")
+    assert definition.capabilities == {
+        tasks.TASK_CAPABILITIES[tasks.TaskType(t)] for t in requested
+    }
+    assert definition.concurrency_limit == 1 and definition.max_retries == 0
+    assert definition.max_cost_per_request_microusd == definition.daily_cost_limit_microusd == 0
+    store = reliability.ReliabilityStore(session_factory, clock=lambda: NOW)
+    for task_type in requested:
+        call = store.admit_call(definition, task_type)
+        attempt, _ = store.start_attempt(definition, call)
+        store.finish_attempt(call, attempt, error_code=None)
+        store.finish_call(definition, call, error_code=None)
+    assert store.status(definition)["attempts_last_minute"] == 3
+    assert store.status(definition)["charged_cost_microusd_today"] == 0
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"max_cost_per_request_usd": 0, "daily_cost_limit_usd": 0},
+        {"kind": "custom_vlm", "max_cost_per_request_usd": 0},
+        {"kind": "custom_vlm", "daily_cost_limit_usd": 0},
+    ],
+)
+def test_provider_rejects_ambiguous_zero_cost_configuration(changes):
+    with pytest.raises(ValueError):
+        provider_definition(**changes)
 
 
 def test_expired_lease_releases_slot_and_counts_failure(session_factory) -> None:

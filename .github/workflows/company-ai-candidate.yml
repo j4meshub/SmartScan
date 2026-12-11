@@ -1,0 +1,84 @@
+name: 公司 AI 网关离线候选核验
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 同一主线提交的成功容器镜像供应链运行 ID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+  packages: read
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: 核对发布运行并取得固定摘要
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" |
+            jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .conclusion == "success" and .path == ".github/workflows/container-publish.yml"'
+          gh run download "$SOURCE_RUN" --name container-publish-ai-gateway --dir source
+          python -m tools.ci_company_ai_candidate
+          ref=$(jq -r .gateway.source candidate-map.json)
+          gh attestation verify "oci://$ref" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/container-publish.yml"
+          short_path=$(jq -r .gateway.archive_name candidate-map.json)
+          echo "ARCHIVE=.smartscan-offline-transfer/images/company-ai-candidate/$short_path" >> "$GITHUB_ENV"
+      - name: 扫描最终归档全部 Critical
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          input: ${{ env.ARCHIVE }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: false
+          severity: CRITICAL
+          vuln-type: os,library
+      - name: 扫描最终归档可修复 High 和 Critical
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          input: ${{ env.ARCHIVE }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+          vuln-type: os,library
+      - name: 准备 Docker 29 containerd 离线导入环境
+        uses: docker/setup-docker-action@7ec28a010822b4626af4874f9448a4b05ac6f3e5
+        with:
+          version: v29.0.2
+          daemon-config: |
+            {"features":{"containerd-snapshotter":true,"lazy-pull":false},"proxies":{"http-proxy":"http://127.0.0.1:9","https-proxy":"http://127.0.0.1:9","no-proxy":"localhost,127.0.0.1"}}
+      - name: 验证归档运行身份和内部零费用契约
+        run: |
+          set -euo pipefail
+          docker load -i "$ARCHIVE"
+          tag=$(jq -r .gateway.local_tag candidate-map.json)
+          docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:size=16m --cpus 1 --memory 1g --pids-limit 128 -i --entrypoint python "$tag" -c '
+          import json, os, sys
+          from app.providers import ProviderDefinition
+          p = json.load(sys.stdin)
+          p.update(base_url="https://example.invalid/v1", model="fixture")
+          d = ProviderDefinition.model_validate(p)
+          assert d.max_cost_per_request_microusd == d.daily_cost_limit_microusd == 0
+          assert (d.concurrency_limit, d.requests_per_minute, d.max_retries) == (1, 3, 0)
+          assert (os.getuid(), os.getgid()) == (10001, 10001)
+          print("uid=10001 gid=10001 zero_cost_trial=passed")
+          ' < deploy/compose/company-ai-provider.json.template
+      - name: 保存待接受归档与映射
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: company-ai-candidate-${{ github.sha }}
+          include-hidden-files: true
+          if-no-files-found: error
+          path: |
+            candidate-map.json
+            ${{ env.ARCHIVE }}
