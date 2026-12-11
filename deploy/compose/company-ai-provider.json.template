@@ -1,0 +1,18 @@
+{
+  "id": "company-uat-trial",
+  "display_name": "公司视觉模型首次联调",
+  "kind": "custom_vlm",
+  "api_style": "openai_chat",
+  "enabled": true,
+  "base_url": "<approved-https-base-url>",
+  "model": "<approved-model-id>",
+  "api_key_env": "COMPANY_VISION_API_KEY",
+  "capabilities": ["ocr"],
+  "media_transfer_mode": "inline_data_url",
+  "daily_cost_limit_usd": 0,
+  "max_cost_per_request_usd": 0,
+  "single_call_trial": true,
+  "max_retries": 0,
+  "concurrency_limit": 1,
+  "requests_per_minute": 1
+}

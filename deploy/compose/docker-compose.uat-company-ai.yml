@@ -1,6 +1,28 @@
 # 仅供公司 AI 联调显式叠加。基础 UAT 独立运行。
+x-ai-environment: &ai-environment
+  SMARTSCAN_AI_PROVIDER_ID: company-uat-trial
+  SMARTSCAN_AI_GATEWAY_URL: http://ai-gateway:8010
+  SMARTSCAN_AI_INTERNAL_MEDIA_URL: http://api:8000/v1/internal/ai-media
+  SMARTSCAN_AI_MEDIA_TRANSFER_MODE: inline_data_url
+
+x-ai-token: &ai-token
+  path: /etc/smartscan/uat/company-ai/internal.env
+  format: raw
+
 services:
+  api:
+    environment: *ai-environment
+    env_file: [*ai-token]
+  worker-ai:
+    environment: *ai-environment
+    env_file: [*ai-token]
   ai-gateway:
+    environment:
+      <<: *ai-environment
+      SMARTSCAN_STORAGE_ROOT: /tmp/smartscan-data
     env_file:
-      - path: /etc/smartscan/uat/company-ai-key.env
+      - *ai-token
+      - path: /etc/smartscan/uat/company-ai-provider.env
+        format: raw
+      - path: /etc/smartscan/uat/company-ai/key.env
         format: raw

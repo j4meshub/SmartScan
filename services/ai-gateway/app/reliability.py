@@ -145,6 +145,10 @@ class ReliabilityStore:
                 ):
                     raise ReliabilityError("ai_business_context_invalid")
             self._lock_provider(session, provider_id)
+            if definition.single_call_trial and session.scalar(
+                select(AiProviderCall.id).where(AiProviderCall.provider_id == provider_id).limit(1)
+            ):
+                raise ReliabilityError("ai_single_call_trial_used")
             state = self._state(session, provider_id, now)
             self._expire_stale_calls(session, provider_id, state, now)
             if (
@@ -209,6 +213,17 @@ class ReliabilityStore:
             )
             return call_id
 
+    @staticmethod
+    def _recent_attempts(session: Session, definition: ProviderDefinition, now: datetime) -> int:
+        query = select(func.count(AiProviderAttempt.id)).where(
+            AiProviderAttempt.provider_id == definition.id,
+            AiProviderAttempt.started_at >= now - timedelta(minutes=1),
+        )
+        # 付费策略沿用已计费尝试口径；自托管零费用策略按实际开始的尝试限流。
+        if definition.max_cost_per_request_microusd:
+            query = query.where(AiProviderAttempt.charged_cost_microusd > 0)
+        return int(session.scalar(query) or 0)
+
     def start_attempt(self, definition: ProviderDefinition, call_id: str) -> tuple[str, int]:
         now = self._now()
         provider_id = definition.id
@@ -217,15 +232,7 @@ class ReliabilityStore:
             call = session.get(AiProviderCall, call_id)
             if call is None or call.provider_id != provider_id or call.status != "in_progress":
                 raise ReliabilityError("ai_call_not_active")
-            minute_start = now - timedelta(minutes=1)
-            recent_attempts = session.scalar(
-                select(func.count(AiProviderAttempt.id)).where(
-                    AiProviderAttempt.provider_id == provider_id,
-                    AiProviderAttempt.started_at >= minute_start,
-                    AiProviderAttempt.charged_cost_microusd > 0,
-                )
-            )
-            if int(recent_attempts or 0) >= definition.requests_per_minute:
+            if self._recent_attempts(session, definition, now) >= definition.requests_per_minute:
                 call.status = "rejected"
                 call.error_code = "ai_rate_limit_exceeded"
                 call.finished_at = now
@@ -367,7 +374,6 @@ class ReliabilityStore:
     def status(self, definition: ProviderDefinition) -> dict[str, object]:
         now = self._now()
         day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        minute_start = now - timedelta(minutes=1)
         with self._session_factory() as session, session.begin():
             self._lock_provider(session, definition.id)
             state = self._state(session, definition.id, now)
@@ -384,13 +390,7 @@ class ReliabilityStore:
                     AiProviderCall.status == "in_progress",
                 )
             )
-            attempts = session.scalar(
-                select(func.count(AiProviderAttempt.id)).where(
-                    AiProviderAttempt.provider_id == definition.id,
-                    AiProviderAttempt.started_at >= minute_start,
-                    AiProviderAttempt.charged_cost_microusd > 0,
-                )
-            )
+            attempts = self._recent_attempts(session, definition, now)
             charged = session.scalar(
                 select(func.coalesce(func.sum(AiProviderAttempt.charged_cost_microusd), 0)).where(
                     AiProviderAttempt.provider_id == definition.id,

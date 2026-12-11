@@ -9,12 +9,14 @@
 | 当前里程碑 | M8公司真实AI UAT与M9共享服务器运行态恢复 |
 | 当前工作包 | `AI-UAT-001` 公司真实 AI 联调 |
 | 工作包状态 | 进行中。Windows 合成图直连通过，UAT 宿主机到认证入口可达，SmartScan 真实任务结果回传待验证 |
-| 当前分支 | `codex/ai-uat-001-company-ai` |
+| 当前分支 | `codex/ai-uat-001-gateway-candidate` |
 | 最后验证基线 | 控制器完整包含`basic_uat_verified`且`next_required=complete`；两个Worker均running、`OOMKilled=false`、`RestartCount=0`；`/mnt/data`可用约456 GB，满足固定200 GiB硬门禁 |
 | 上一工作包 | `OPS-001T` 运行态恢复完成，PR #143、#144 已合并 |
-| 下一现场步骤 | 核准 AI Gateway 制品、服务配置和单任务预算，在人工 SSH 终端录入专用 Key；首次任务只用合成图 |
+| 下一现场步骤 | 首次试验已确定按公司自托管零费用、一次合成图、并发 1、零重试准备。核验并接受网关固定制品、准备固定部署路径后，用户在人工 SSH 终端录入 Key |
 
 ## 当前工作包进展
+
+- PR #145 已合并。旧网关要求正数预算，且以正数费用统计限流次数。公司自托管试验支持同时显式将日上限与单次金额置零，并按开始的尝试统计限流。单次联调配额绑定数据库里的固定 Provider ID，无需迁移。独立按需工作流生成并验证精确主线网关归档，候选与活动基础发布分别维护。
 
 - 用户在 Windows 以 Bearer 认证查询模型列表，再向 Chat Completions 发送 4877 字节的合成 PNG。图片以 `image_url` 内联，返回 `SMARTSCAN 2026`。该次测试覆盖读图，SmartScan 的严格结构化响应仍待公司代理实测。
 - UAT 主机身份复核通过。从宿主机直连批准的 HTTPS 网关，请求模型列表且不带认证，DNS 成功、TLS 校验结果为 0、HTTP 401，总耗时 2.45 秒。未启用 AI Profile，容器出站、任务授权、候选回传及用户接受尚待现场验证。
