@@ -9,12 +9,14 @@
 | 当前里程碑 | M8公司真实AI UAT与M9共享服务器运行态恢复 |
 | 当前工作包 | `AI-UAT-001` 公司真实 AI 联调 |
 | 工作包状态 | 进行中。Windows 合成图直连通过，UAT 宿主机到认证入口可达，SmartScan 真实任务结果回传待验证 |
-| 当前分支 | `codex/ai-uat-001-gateway-startup` |
+| 当前分支 | `codex/ai-uat-001-accept-startup-fix` |
 | 最后验证基线 | 控制器完整包含`basic_uat_verified`且`next_required=complete`；两个Worker均running、`OOMKilled=false`、`RestartCount=0`；`/mnt/data`可用约456 GB，满足固定200 GiB硬门禁 |
 | 上一工作包 | `OPS-001T` 运行态恢复完成，PR #143、#144 已合并 |
-| 下一现场步骤 | Key 已录入。原网关默认进程启动失败。等待修复制品通过生产启动检查、用户接受后，再验证容器认证、精确模型和合成图任务回传 |
+| 下一现场步骤 | D-139 已接受修复版。仅替换网关并验证健康和模型列表；合成图任务回传单独验收 |
 
 ## 当前工作包进展
+
+- PR #148 已合并。固定运行 48747996504 在 Docker 29 上对修复归档验证默认进程、临时 PostgreSQL 0024 和真实健康 HTTP 200。用户授权固定网关替换及模型认证检查。真实模型列表结果须以现场为准。
 
 - 已接受的网关离线归档和 Docker 29 运行时身份验证通过。现场以默认命令启动后约 13 秒退出，退出码为 0，重启次数 0，未发生 OOM。脱敏堆栈在 `ensure_database_current → head_revision` 抛出 Alembic `CommandError`，镜像缺少迁移脚本目录。健康和公司模型认证均未通过现场验证，AI Worker 未启动。
 - 修复在网关最终镜像内随源码复制 Alembic 配置和版本链，并固定共享模块从 `/app` 加载。合并前镜像和待接受离线归档各用默认 CMD 对接由固定 Ops 镜像迁移到 `20261022_0024` 的临时 PostgreSQL。验收检查真实 HTTP 200、provider 模式和就绪数量；使用合成配置和隔离网络。

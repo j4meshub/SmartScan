@@ -20,14 +20,14 @@
 4. 从 AI Gateway 容器网络复核 DNS、TLS、认证和模型 ID。只对合成测试项目开放 AI，核对待处理队列，在 H5 提交一次“推荐增强”，核对分类、方向和标题三个子任务的结果。预期标题候选含 `SMARTSCAN 2026`；记录脱敏任务引用、耗时、零金额、候选及接受/导出结果。判定依据包含生产代码使用的 `response_format=json_schema`、正确的任务 ID 和结果版本。
 5. 对 401、403、模型不匹配、预算拒绝或输出校验失败，记录脱敏原因并停止首次试验。保留基础 CPU 流程和原始图，不输出图片字节、模型原始响应、内部媒体凭据或公司 Key。现有主机连通性与离线契约测试分别记录，直到真实任务回传前保持工作包进行中。
 
-## 首次接受的制品及部署顺序
+## 已接受的网关及部署顺序
 
 首次制品已完成导入，现场启动因缺少 Alembic 迁移文件而退出。该制品保留为历史接受记录。替代制品必须用原始默认进程启动，在只读根、有界 tmpfs、关闭自动迁移的条件下核对临时 PostgreSQL 版本并通过 HTTP 健康检查。CI 使用隔离网络和合成 Provider，真实公司认证与结果回传另作现场验证。替代镜像、归档与映射须重新接受，已录入的 Key 继续保留。
 
-共同使用人接受了主线提交 `5041f226bcdc0a306d2ab1a280662b5f8b17bf26` 的独立网关候选。按需运行 48737785186 的映射原始字节保存在 `deploy/releases/company-ai-trial-map.json`，SHA-256 为 `9571fc4e4b60742d0ccfdbe246e122941189648cb7301f0a55aca99fe527c08c`。保留原始制品中的 candidate 字段，接受决定单独记录在 D-138。基础 UAT 的五项来源及其历史验收仍绑定原发布。
+共同使用人已通过 D-139 接受主线提交 `c210bf9fde5db4333960f2e68e6421a0bd5ad80f` 产生的修复镜像。运行 48747996504 的映射原始字节保存在 `deploy/releases/company-ai-trial-map.json`。首次接受的映射见 D-138 及提交 `523d15d711679800c4c44a8200a4cee816c1a83c`。
 
-1. 在普通用户目录 `~/smartscan-company-ai-trial` 暂存固定归档、映射、核验和录入工具、Compose 叠加文件及无密钥 Provider 配置。目录权限 0700，文件权限 0600。普通部署用户通过 `python3 -I ~/smartscan-company-ai-trial/company_ai_trial_archive.py verify` 重新计算归档及各层摘要。
-2. 共同使用人核对暂存文件摘要，以 root 安装录入程序、固定 Compose 叠加文件和 Provider 配置。登录 SSH 单独运行前述隐藏录入命令。回报成功标记即可。
+1. 在独立普通用户目录 `~/smartscan-company-ai-trial-3b3a2617c8ce` 暂存固定归档、映射、校验工具和 Compose 叠加文件，目录权限 0700，文件权限 0600。只读动作 `verify` 校验固定归档，旧目录保留。
+2. 复用已安装的 Provider 配置和已录入的 Key。新叠加文件以 root:root 0644 独立安装到 `/usr/local/libexec/smartscan/docker-compose.uat-company-ai-3b3a2617c8ce.yml`，在启动前核对文件摘要。旧叠加文件保留供核对。
 3. 获准导入后，普通部署用户以同一工具的 `import` 动作导入或复用精确本地 Tag。工具向 Docker 传入已经密封并核验过的同一份字节，复用统一控制器的 Docker 29 身份校验。冲突 Tag 拒绝继续。
 4. 单独启用联调时，固定 Compose 项目为 `smartscan-uat`，依次加载原 `deploy.env`、`local-images.env`、基础 Compose 和已安装的公司 AI 叠加文件。先以 `--profile ai up -d --pull never --no-deps ai-gateway` 只启动内部网关，验证其健康、精确模型 ID 和认证。只返回脱敏验证结果。确认合成图项目的授权、队列隔离及现场资源后，才以同一叠加配置更新 API、启动 AI Worker。网关启动本身不会消费业务队列。真实图像处理验收以 SmartScan 任务回传为准。
 5. 撤销试验时先停止领取 AI 任务，核对在途任务后停止 AI Worker 和网关。如果 API 已切换，则只用基础 Compose 恢复 API 并复查健康和入口。保留旧镜像、归档和数据库，基础 UAT 状态机不重跑。

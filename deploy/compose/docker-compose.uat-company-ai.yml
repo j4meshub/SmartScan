@@ -17,7 +17,7 @@ services:
     environment: *ai-environment
     env_file: [*ai-token]
   ai-gateway:
-    image: smartscan-uat-ai-gateway:sha256-90a8b306f3d1
+    image: smartscan-uat-ai-gateway:sha256-3b3a2617c8ce
     pull_policy: never
     environment:
       <<: *ai-environment
