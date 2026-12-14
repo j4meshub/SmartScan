@@ -1,12 +1,35 @@
 """为主线发布的 AI Gateway 单独生成待验收的离线归档。"""
 
+import hashlib
 import json
 import os
 from dataclasses import replace
 from pathlib import Path
 
 from tools import smartscan_offline_images as offline
+from tools.company_ai_trial_archive import MAP_SHA
 from tools.generate_container_manifest import build_entry
+
+
+def trial_base() -> offline.ReleaseSpec:
+    """网关联调只继承已接受的基础发布，不能跟随待审 Web 变化。"""
+    raw = (offline.ROOT / "deploy/releases/company-ai-trial-map.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != MAP_SHA:
+        raise ValueError("已接受的联调映射摘要不符")
+    mapping = json.loads(raw)
+    matches = [
+        path
+        for path in offline.AUDITED_RELEASE_MANIFESTS
+        if hashlib.sha256(path.read_bytes()).hexdigest() == mapping["base_manifest_sha256"]
+    ]
+    if len(matches) != 1:
+        raise ValueError("已接受的联调基线缺失或不唯一")
+    base = offline.load_release(matches[0])
+    if base.raw_sha256 != mapping["base_manifest_sha256"] or mapping["unchanged_sources"] != {
+        image.service: image.source for image in base.images if image.service != "ai-gateway"
+    }:
+        raise ValueError("联调基线与已接受的五镜像不符")
+    return base
 
 
 def build_candidate(entry: dict, revision: str) -> dict:
@@ -19,7 +42,7 @@ def build_candidate(entry: dict, revision: str) -> dict:
     )
     if entry != expected:
         raise ValueError("发布条目与公司 AI 网关候选不一致")
-    base = offline.load_release()
+    base = trial_base()
     previous = next(image for image in base.images if image.service == "ai-gateway")
     digest = expected["digest"]
     short = digest.removeprefix("sha256:")[:12]
