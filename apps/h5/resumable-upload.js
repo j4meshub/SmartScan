@@ -1,3 +1,7 @@
+import {secureRandomUuid} from "./secure-random.js";
+
+export {secureRandomUuid};
+
 const supportedMimeTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/heic"]);
 
 export function fileMimeType(file) {
@@ -78,21 +82,6 @@ export function sha256Bytes(bytes) {
     hash[7] = (hash[7] + h) >>> 0;
   }
   return [...hash].map(value => value.toString(16).padStart(8, "0")).join("");
-}
-
-export function secureRandomUuid(cryptoImpl = globalThis.crypto) {
-  if (typeof cryptoImpl?.randomUUID === "function") {
-    return Reflect.apply(cryptoImpl.randomUUID, cryptoImpl, []);
-  }
-  if (typeof cryptoImpl?.getRandomValues !== "function") {
-    throw new Error("secure_random_unavailable");
-  }
-  const bytes = new Uint8Array(16);
-  Reflect.apply(cryptoImpl.getRandomValues, cryptoImpl, [bytes]);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 export async function sha256Blob(blob, cryptoImpl = globalThis.crypto) {

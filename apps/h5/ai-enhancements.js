@@ -1,11 +1,12 @@
+import {secureRandomUuid} from "./secure-random.js";
+
 const RUNNING_STATUSES = new Set(["queued", "processing"]);
 const candidatePreview = value => String(value || "").trim().slice(0, 512);
 
 export function createAiIdempotencyKey(pageId, sourceVersion, cryptoApi = globalThis.crypto) {
   if (!Number.isInteger(sourceVersion) || sourceVersion < 1) throw new Error("ai_source_version_invalid");
-  if (typeof cryptoApi?.randomUUID !== "function") throw new Error("secure_random_unavailable");
   const safePage = String(pageId || "page").replace(/[^A-Za-z0-9_.:-]/g, "_").slice(0, 24);
-  return `h5-ai.${safePage}.v${sourceVersion}.${cryptoApi.randomUUID()}`.slice(0, 100);
+  return `h5-ai.${safePage}.v${sourceVersion}.${secureRandomUuid(cryptoApi)}`.slice(0, 100);
 }
 
 export function latestEnhancement(enhancements, sourceVersion, enhancementKind = null) {

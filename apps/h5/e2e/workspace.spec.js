@@ -142,6 +142,30 @@ test("项目授权后可获取、对比、接受 AI 建议并回看基础版本"
   await expect(dialog.getByText("已返回当前版本预览。")).toBeVisible();
 });
 
+test("HTTP 环境缺少 randomUUID 时仍能为当前页提交一次通用智能建议", async ({page}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(globalThis.crypto, "randomUUID", {value: undefined});
+  });
+  await installMockApi(page, {authenticated:true, aiExecutionMode:"provider"});
+  const submissions = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().endsWith("/v1/pages/page1/ai-enhancements")) {
+      submissions.push(request);
+    }
+  });
+  await page.goto("/smartscan/#project=p1");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", {name:"为此项目启用 AI"}).click();
+  await expect(dialog.getByText("项目 AI 设置已保存。")).toBeVisible();
+  await dialog.getByRole("button", {name:"获取当前页智能建议"}).click();
+  await expect(dialog.getByText("AI 候选建议")).toBeVisible();
+  expect(submissions).toHaveLength(1);
+  expect(submissions[0].postDataJSON()).toEqual({enhancement_kind:"recommended", source_result_version:1});
+  expect(submissions[0].headers()["idempotency-key"]).toMatch(
+    /^h5-ai\.page1\.v1\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+  );
+});
+
 test("真实 AI 模式只显示用户可理解的模式标识", async ({page}) => {
   await installMockApi(page, {authenticated:true,aiExecutionMode:"provider"});
   await page.goto("/#project=p1");

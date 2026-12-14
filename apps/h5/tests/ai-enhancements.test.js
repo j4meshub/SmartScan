@@ -18,6 +18,18 @@ test("AI 幂等键使用安全随机数且符合接口格式", () => {
   assert.throws(() => createAiIdempotencyKey("p", 0, {}), /ai_source_version_invalid/);
 });
 
+test("HTTP 环境下 AI 请求使用安全随机字节，缺少安全随机源时拒绝提交", () => {
+  const cryptoApi = {
+    getRandomValues(bytes) {
+      assert.equal(this, cryptoApi);
+      return bytes.fill(0xff);
+    },
+  };
+  assert.equal(createAiIdempotencyKey("page/一", 3, cryptoApi),
+    "h5-ai.page__.v3.ffffffff-ffff-4fff-bfff-ffffffffffff");
+  assert.throws(() => createAiIdempotencyKey("page", 1, {}), /secure_random_unavailable/);
+});
+
 test("AI 候选仅提取面向用户的业务建议，不暴露 Provider 字段", () => {
   const enhancement = {
     provider_id:"internal-provider",
