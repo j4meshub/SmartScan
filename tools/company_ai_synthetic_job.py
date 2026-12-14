@@ -25,6 +25,7 @@ from services.worker.app.ai_main import process_ai_claim, settings, worker_id
 from services.worker.app.ai_tasks import load_checkpoint, requested_common_tasks
 
 PNG_SHA256 = "d52709bfd19d3d12640c0dcffc99046a39e0c12ec98373bce4e2225dffdb38f6"
+PNG_TITLE = "SMARTSCAN OCR 2026"
 TITLE = "SmartScan-AI-2026"
 TASKS = ("classify_page", "detect_orientation", "extract_title")
 
@@ -141,7 +142,8 @@ def report(db, task_id):
         for proof in proofs.values()
     )
     titles = results.get("extract_title", {}).get("candidates", [])
-    matched = any("SMARTSCAN2026" in "".join(item["text"].upper().split()) for item in titles)
+    expected = "".join(PNG_TITLE.split())
+    matched = any("".join(item["text"].upper().split()) == expected for item in titles)
     passed = (
         task.status == "candidate_ready"
         and provider_verified

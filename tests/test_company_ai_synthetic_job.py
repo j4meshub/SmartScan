@@ -1,5 +1,8 @@
 import base64
 import hashlib
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,6 +17,50 @@ from services.api.app.job_service import claim_job_by_id
 from services.api.app.models import JobStatus, ProcessingJob, ScanPage
 from services.worker.app.main import process
 from tools import company_ai_synthetic_job as trial
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("SMARTSCAN OCR 2026", True),
+        ("smartscan  ocr2026", True),
+        ("SMARTSCAN 2026", False),
+        ("SMARTSCAN OTHER 2026", False),
+        ("SMARTSCAN OCR 20260", False),
+        ("", False),
+    ],
+)
+def test_report_checks_full_fixed_png_title_without_exposing_text(title, expected):
+    # 仅用于测试报告判定。模拟记录不能充当现场推理证据。
+    results = {name: {} for name in trial.TASKS}
+    results["extract_title"] = {"candidates": [{"text": title}]}
+    proof = {
+        "execution_mode": "provider",
+        "provider_id": "company-uat-trial",
+        "api_style": "openai_chat",
+        "model_version": "Citie-m8p",
+    }
+    db = Mock()
+    db.get.return_value = SimpleNamespace(
+        status="candidate_ready",
+        candidate_result=json.dumps({"schema_version": "1.0", "tasks": results}),
+        evidence=json.dumps({"schema_version": "1.0", "tasks": dict.fromkeys(trial.TASKS, proof)}),
+    )
+    db.scalars.return_value.all.return_value = [
+        SimpleNamespace(
+            task_type=name,
+            provider_id="company-uat-trial",
+            attempt_count=1,
+            status="succeeded",
+            reserved_cost_microusd=0,
+            charged_cost_microusd=0,
+            duration_ms=1,
+        )
+        for name in trial.TASKS
+    ]
+    summary = trial.report(db, "synthetic")
+    assert summary["title_matched"] is summary["passed"] is expected
+    assert not title or title not in json.dumps(summary)
 
 
 def test_synthetic_job_is_bound_to_approved_bytes_and_owner():
