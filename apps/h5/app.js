@@ -1,5 +1,5 @@
 import {AuthClient} from "./auth-client.js";
-import {aiCandidateSummary, canDecideEnhancement, confidencePercent, createAiIdempotencyKey, latestEnhancement, shouldPollEnhancements, sourceVersionPreview} from "./ai-enhancements.js";
+import {aiCandidateSummary, canDecideEnhancement, confidencePercent, createAiIdempotencyKey, hasPageSuggestion, latestEnhancement, queuedSuggestionJob, shouldPollEnhancements, sourceVersionPreview} from "./ai-enhancements.js";
 import {analyzeBookLuma, initialBookAutoCaptureState, lumaFromImageData, reduceBookAutoCapture} from "./book-auto-capture.js";
 import {bindCameraLifecycle, cameraBlobToFile, captureCameraPhoto, openEnvironmentCamera, stopCamera} from "./camera.js";
 import {integrityDecisionOptions, integrityIssueLabel, pageNumberBadge, supplementDefaults} from "./book-integrity.js";
@@ -118,11 +118,17 @@ function renderAiWorkspace(){
   const kindSupported=aiEnhancementKind==="complex_ocr"?supportsComplex:Boolean(aiCapabilities?.enhancement_kinds?.includes("recommended"));
   const canRequest=available&&kindSupported&&editorProject?.ai_enabled&&page?.active_result_version>0&&!aiBusy&&!shouldPollEnhancements(aiEnhancements);
   $("#requestAiSuggestion").disabled=!canRequest;
+  $("#requestAiSuggestion").textContent=editorCopy[locale][hasPageSuggestion(aiEnhancements,page,aiEnhancementKind)?"aiRequestAgain":"aiRequest"];
+  $("#cancelAiSuggestion").classList.toggle("hidden",!queuedSuggestionJob(enhancement,page,editorProject?.id));
+  $("#cancelAiSuggestion").disabled=aiBusy;
   $("#refreshAiSuggestion").disabled=!page||aiBusy;
   const rows=aiCandidateSummary(enhancement).map(aiCandidateLabel);
   const comparison=$("#aiComparison");
   comparison.classList.toggle("hidden",!enhancement||(!rows.length&&!enhancement.source_result_version));
   $("#aiBaseSummary").textContent=enhancement?aiText("aiBaseVersion",{version:enhancement.source_result_version}):aiText("aiCurrentVersion",{version:page?.active_result_version||0});
+  if(enhancement?.status==="accepted"&&enhancement.source_result_version===page?.active_result_version){
+    $("#aiBaseSummary").textContent=aiText("aiSameImageVersion",{version:enhancement.source_result_version});
+  }
   $("#aiCandidateList").innerHTML=rows.length?rows.map(row=>`<div class="ai-candidate-row"><div><b>${escapeHtml(row.label)}</b><small>${escapeHtml(row.confidence)}</small></div><span>${escapeHtml(row.value)}</span></div>`).join(""):`<small>${editorCopy[locale].aiNoCandidate}</small>`;
   const canDecide=canDecideEnhancement(enhancement,page?.active_result_version)&&!aiBusy;
   $("#aiDecisionActions").classList.toggle("hidden",!canDecide);
@@ -161,14 +167,35 @@ async function updateProjectAiSetting(enabled){
 }
 async function requestAiSuggestion(){
   const page=editorPages[editorIndex];
-  if(!page||!editorProject?.ai_enabled||aiBusy) return;
+  if(!page||!editorProject?.ai_enabled||aiBusy||$("#requestAiSuggestion").disabled) return;
+  if(hasPageSuggestion(aiEnhancements,page,aiEnhancementKind)&&!window.confirm(editorCopy[locale].aiRepeatConfirm)) return;
   aiBusy=true; $("#aiMessage").textContent=editorCopy[locale].aiRequesting; renderAiWorkspace();
   try{
     const enhancement=await request(`/v1/pages/${page.id}/ai-enhancements`,{method:"POST",headers:{"Idempotency-Key":createAiIdempotencyKey(page.id,page.active_result_version)},body:JSON.stringify({enhancement_kind:aiEnhancementKind,source_result_version:page.active_result_version})});
+    if(editorPages[editorIndex]?.id!==page.id) return;
     aiEnhancements=[enhancement,...aiEnhancements.filter(item=>item.id!==enhancement.id)];
     $("#aiMessage").textContent=aiStatusText(enhancement.status);
   }catch(error){ $("#aiMessage").textContent=`${editorCopy[locale].aiFailed}：${localizedError(error)}`; }
   finally{ aiBusy=false; renderAiWorkspace(); scheduleAiPolling(); }
+}
+async function cancelAiSuggestion(){
+  const page=editorPages[editorIndex];
+  const jobId=queuedSuggestionJob(currentAiEnhancement(),page,editorProject?.id);
+  if(!jobId||aiBusy||!window.confirm(editorCopy[locale].aiCancelConfirm)) return;
+  aiBusy=true; stopAiPolling(); renderAiWorkspace();
+  try{
+    const job=await request(`/v1/jobs/${jobId}/cancel`,{method:"POST"});
+    if(editorPages[editorIndex]?.id!==page.id) return;
+    $("#aiMessage").textContent=job.id===jobId&&job.status==="canceled"?editorCopy[locale].aiCanceled:editorCopy[locale].aiCancelFailed;
+  }catch{
+    if(editorPages[editorIndex]?.id===page.id) $("#aiMessage").textContent=editorCopy[locale].aiCancelFailed;
+  }finally{
+    if(editorPages[editorIndex]?.id===page.id){
+      await loadAiWorkspace({silent:true});
+      await loadProjectFiles({silent:true});
+    }
+    aiBusy=false; renderAiWorkspace();
+  }
 }
 async function decideAiSuggestion(accept){
   const page=editorPages[editorIndex],enhancement=currentAiEnhancement();
@@ -252,7 +279,7 @@ async function deliverArtifact(artifact,action){
 }
 async function selectEditorPage(index){
   if(index<0||index>=editorPages.length) return;
-  editorIndex=index; editorCorners=defaultCorners(); editorCornersDirty=false; editorFilter="original"; aiEnhancements=[]; aiPreviewingSource=false; clearEditorImage(); renderEditorState(); renderAiWorkspace(); loadAiWorkspace(); $("#editorMessage").textContent=editorCopy[locale].loading;
+  editorIndex=index; editorCorners=defaultCorners(); editorCornersDirty=false; editorFilter="original"; aiCapabilities=null; aiEnhancements=[]; aiPreviewingSource=false; clearEditorImage(); renderEditorState(); renderAiWorkspace(); loadAiWorkspace(); $("#editorMessage").textContent=editorCopy[locale].loading;
   const expectedId=editorPages[index].id;
   try{ const blob=await auth.requestBlob(`/v1/pages/${expectedId}/content`); if(editorPages[editorIndex]?.id!==expectedId) return; editorImageUrl=URL.createObjectURL(blob); $("#editorImage").src=editorImageUrl; $("#editorMessage").textContent=""; }
   catch(error){ $("#editorMessage").textContent=localizedError(error); }
@@ -299,6 +326,7 @@ $("#savePageEdit").addEventListener("click",saveEditorPage);
 $("#aiProjectEnabled").addEventListener("change",event=>updateProjectAiSetting(event.currentTarget.checked));
 $("#aiEnhancementKind").addEventListener("change",event=>{ aiEnhancementKind=event.currentTarget.value; aiPreviewingSource=false; renderAiWorkspace(); });
 $("#requestAiSuggestion").addEventListener("click",requestAiSuggestion);
+$("#cancelAiSuggestion").addEventListener("click",cancelAiSuggestion);
 $("#refreshAiSuggestion").addEventListener("click",()=>loadAiWorkspace());
 $("#acceptAiSuggestion").addEventListener("click",()=>decideAiSuggestion(true));
 $("#rejectAiSuggestion").addEventListener("click",()=>decideAiSuggestion(false));
