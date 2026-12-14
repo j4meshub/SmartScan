@@ -7,18 +7,27 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tools import ci_company_ai_candidate, smartscan_offline_images
 from tools import company_ai_trial_archive as archive
 from tools import enroll_uat_company_ai_key as enrollment
-from tools.smartscan_offline_images import load_release
 
 
-def test_accepted_trial_matches_active_base_and_profile():
+def test_trial_rejects_unaccepted_web_or_ambiguous_base(monkeypatch):
+    base = smartscan_offline_images.BASE_RELEASE_MANIFEST
+    candidate = smartscan_offline_images.RELEASE_MANIFEST
+    for files in [(candidate,), (base, base)]:
+        monkeypatch.setattr(smartscan_offline_images, "AUDITED_RELEASE_MANIFESTS", files)
+        with pytest.raises(ValueError, match="联调基线缺失或不唯一"):
+            ci_company_ai_candidate.trial_base()
+
+
+def test_accepted_trial_matches_pinned_base_and_profile():
     root = Path(__file__).resolve().parents[1]
     raw = (root / "deploy/releases/company-ai-trial-map.json").read_bytes()
     assert hashlib.sha256(raw).hexdigest() == archive.MAP_SHA
     assert len(raw) == archive.MAP_SIZE
     mapping = json.loads(raw)
-    base = load_release()
+    base = ci_company_ai_candidate.trial_base()
     assert base.raw_sha256 == mapping["base_manifest_sha256"]
     assert mapping["unchanged_sources"] == {
         image.service: image.source for image in base.images if image.service != "ai-gateway"
