@@ -6,10 +6,29 @@ import {
   canDecideEnhancement,
   confidencePercent,
   createAiIdempotencyKey,
+  hasPageSuggestion,
   latestEnhancement,
+  queuedSuggestionJob,
   shouldPollEnhancements,
   sourceVersionPreview,
 } from "../ai-enhancements.js";
+
+test("重提保护和排队取消限定当前项目、页面、版本与建议类型", () => {
+  const page={id:"page1",active_result_version:1};
+  const accepted={page_id:"page1",project_id:"project1",source_result_version:1,enhancement_kind:"recommended",status:"accepted"};
+  const queued={...accepted,status:"queued",processing_job_id:"job-2"};
+  const canceled={...queued,status:"canceled"};
+  assert.equal(hasPageSuggestion([queued,accepted],page,"recommended"),true);
+  assert.equal(hasPageSuggestion([accepted],page,"complex_ocr"),false);
+  assert.equal(hasPageSuggestion([accepted],{...page,active_result_version:2},"recommended"),false);
+  assert.equal(hasPageSuggestion([accepted],{...page,id:"page2"},"recommended"),false);
+  assert.equal(latestEnhancement([canceled,accepted],1,"recommended"),accepted);
+  assert.equal(latestEnhancement([queued,accepted],1,"recommended"),queued);
+  assert.equal(queuedSuggestionJob(queued,page,"project1"),"job-2");
+  for(const invalid of [{project_id:"other"},{page_id:"other"},{status:"processing"},{status:"accepted"},{source_result_version:2},{processing_job_id:null},{processing_job_id:"../job-1"}]){
+    assert.equal(queuedSuggestionJob({...queued,...invalid},page,"project1"),null);
+  }
+});
 
 test("AI 幂等键使用安全随机数且符合接口格式", () => {
   const key = createAiIdempotencyKey("page/一", 3, {randomUUID:() => "12345678-1234-4234-8234-123456789abc"});

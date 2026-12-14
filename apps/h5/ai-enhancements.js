@@ -12,7 +12,28 @@ export function createAiIdempotencyKey(pageId, sourceVersion, cryptoApi = global
 export function latestEnhancement(enhancements, sourceVersion, enhancementKind = null) {
   const items = Array.isArray(enhancements) ? enhancements : [];
   const matchingKind = enhancementKind ? items.filter(item => item.enhancement_kind === enhancementKind) : items;
-  return matchingKind.find(item => item.source_result_version === sourceVersion) || matchingKind[0] || null;
+  const current = matchingKind.filter(item => item.source_result_version === sourceVersion);
+  const latest = current[0] || matchingKind[0] || null;
+  // 取消误点产生的任务后，恢复同版、同类型的建议。
+  if (latest?.status === "canceled") {
+    return current.find(item => item.status !== "canceled") || latest;
+  }
+  return latest;
+}
+
+export function hasPageSuggestion(enhancements, page, kind) {
+  return enhancements.some(item => item.page_id === page?.id &&
+    item.source_result_version === page?.active_result_version &&
+    item.enhancement_kind === kind && ["candidate_ready", "accepted"].includes(item.status));
+}
+
+export function queuedSuggestionJob(enhancement, page, projectId) {
+  const jobId = enhancement?.processing_job_id;
+  if (!page || !projectId || enhancement?.status !== "queued" ||
+      enhancement.page_id !== page.id || enhancement.project_id !== projectId ||
+      enhancement.source_result_version !== page.active_result_version ||
+      typeof jobId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(jobId)) return null;
+  return jobId;
 }
 
 export function shouldPollEnhancements(enhancements) {

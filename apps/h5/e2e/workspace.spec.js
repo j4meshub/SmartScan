@@ -142,6 +142,54 @@ test("项目授权后可获取、对比、接受 AI 建议并回看基础版本"
   await expect(dialog.getByText("已返回当前版本预览。")).toBeVisible();
 });
 
+test("同版接受后解释无图像切换，误点不重提，取消新排队仍能查看原建议", async ({page}) => {
+  await installMockApi(page, {authenticated:true});
+  const accepted={id:"original",project_id:"p1",page_id:"page1",processing_job_id:"job-one",enhancement_kind:"recommended",source_result_version:1,status:"accepted",candidate_result:{tasks:{extract_title:{candidates:[{text:"合成页标题",confidence:1}]}}}};
+  const queued={...accepted,id:"second",processing_job_id:"job-two",status:"queued",candidate_result:null};
+  let tasks=[accepted], submissions=0, cancellations=0;
+  await page.route("**/api/v1/pages/page1/ai-enhancements",route=>{
+    if(route.request().method()==="GET") return route.fulfill({json:tasks});
+    submissions++;
+    tasks=[queued,accepted];
+    return route.fulfill({status:202,json:queued});
+  });
+  await page.route("**/api/v1/jobs/*/cancel",route=>{
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().url()).toMatch(/\/jobs\/job-two\/cancel$/);
+    if(++cancellations===1) return route.fulfill({status:409,json:{detail:"job_cannot_be_canceled"}});
+    tasks=[{...queued,status:"canceled"},accepted];
+    return route.fulfill({json:{id:"job-two",status:"canceled"}});
+  });
+  await page.goto("/smartscan/#project=p1");
+  const dialog=page.getByRole("dialog");
+  await dialog.getByRole("checkbox", {name:"为此项目启用 AI"}).click();
+  await expect(dialog.getByText(/没有新增图像版本/)).toBeVisible();
+  await expect(dialog.getByRole("button",{name:"查看基础版本"})).toBeHidden();
+  await expect(dialog.getByRole("button",{name:"返回当前版本"})).toBeHidden();
+  const repeat=dialog.getByRole("button",{name:"重新获取智能建议"});
+  const cancel=dialog.getByRole("button",{name:"取消排队"});
+  page.once("dialog",prompt=>prompt.dismiss());
+  await repeat.click();
+  expect(submissions).toBe(0);
+  page.once("dialog",prompt=>prompt.accept());
+  await repeat.click();
+  await expect(cancel).toBeVisible();
+  await expect(repeat).toBeDisabled();
+  page.once("dialog",prompt=>prompt.dismiss());
+  await cancel.click();
+  expect(cancellations).toBe(0);
+  page.once("dialog",prompt=>prompt.accept());
+  await cancel.click();
+  await expect(dialog.getByText(/未确认取消成功/)).toBeVisible();
+  page.once("dialog",prompt=>prompt.accept());
+  await cancel.click();
+  await expect(cancel).toBeHidden();
+  await expect(dialog.getByText("合成页标题")).toBeVisible();
+  await expect(repeat).toBeEnabled();
+  expect(submissions).toBe(1);
+  expect(cancellations).toBe(2);
+});
+
 test("HTTP 环境缺少 randomUUID 时仍能为当前页提交一次通用智能建议", async ({page}) => {
   await page.addInitScript(() => {
     Object.defineProperty(globalThis.crypto, "randomUUID", {value: undefined});
