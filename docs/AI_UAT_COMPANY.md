@@ -29,5 +29,12 @@
 1. 在独立普通用户目录 `~/smartscan-company-ai-trial-3b3a2617c8ce` 暂存固定归档、映射、校验工具和 Compose 叠加文件，目录权限 0700，文件权限 0600。只读动作 `verify` 校验固定归档，旧目录保留。
 2. 复用已安装的 Provider 配置和已录入的 Key。新叠加文件以 root:root 0644 独立安装到 `/usr/local/libexec/smartscan/docker-compose.uat-company-ai-3b3a2617c8ce.yml`，在启动前核对文件摘要。旧叠加文件保留供核对。
 3. 获准导入后，普通部署用户以同一工具的 `import` 动作导入或复用精确本地 Tag。工具向 Docker 传入已经密封并核验过的同一份字节，复用统一控制器的 Docker 29 身份校验。冲突 Tag 拒绝继续。
-4. 单独启用联调时，固定 Compose 项目为 `smartscan-uat`，依次加载原 `deploy.env`、`local-images.env`、基础 Compose 和已安装的公司 AI 叠加文件。先以 `--profile ai up -d --pull never --no-deps ai-gateway` 只启动内部网关，验证其健康、精确模型 ID 和认证。只返回脱敏验证结果。确认合成图项目的授权、队列隔离及现场资源后，才以同一叠加配置更新 API、启动 AI Worker。网关启动本身不会消费业务队列。真实图像处理验收以 SmartScan 任务回传为准。
+4. 单独启用联调时，固定 Compose 项目为 `smartscan-uat`，依次加载原 `deploy.env`、`local-images.env`、基础 Compose 和已安装的公司 AI 叠加文件。先以 `--profile ai up -d --pull never --no-deps ai-gateway` 只启动内部网关，验证其健康、精确模型 ID 和认证。确认队列与资源后以同一叠加配置定向更新 API，检查 API 健康与共享入口。首次联调按下节运行单任务 Worker。
 5. 撤销试验时先停止领取 AI 任务，核对在途任务后停止 AI Worker 和网关。如果 API 已切换，则只用基础 Compose 恢复 API 并复查健康和入口。保留旧镜像、归档和数据库，基础 UAT 状态机不重跑。
+
+## 固定合成图业务验收
+
+1. 从仓库 OCR 冒烟样本原始字节取得合成 PNG，大小 2603 字节，SHA-256 为 `d52709bfd19d3d12640c0dcffc99046a39e0c12ec98373bce4e2225dffdb38f6`。在 H5 以项目所有者身份创建普通文档 `SmartScan-AI-2026`，仅上传原始 PNG，等 CPU 生成第一个基础版本。
+2. 在“AI 智能建议”中阅读传输说明，为此项目启用 AI，选“通用智能建议”并点击一次“获取当前页智能建议”。保留排队状态，避免重复提交或编辑页面。
+3. 通过同一 Compose 项目以 `run -T --no-deps --pull never worker-ai python -B -` 将已审核的 `tools/company_ai_synthetic_job.py` 原始字节从标准输入交给非 root Worker。复用已接受的 Worker 镜像及只读业务挂载。脚本验证单页、所有者授权、原图和基础结果哈希、版本、任务种类和首次领取条件。若另一任务的过期回收被触发则回滚领取事务。
+4. 单任务进程在一次处理后退出。核对真实 Provider、三个子任务结果、合成标题、尝试数、耗时与内部记账。失败时保留容器和队列，按脱敏错误诊断。接受候选与导出由项目所有者通过 H5 确认。
