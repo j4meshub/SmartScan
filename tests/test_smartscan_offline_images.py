@@ -99,10 +99,10 @@ def test_incremental_manifest_changes_only_web_and_pins_base_archives(tmp_path: 
     base_images = {item["service"]: item for item in base["images"]}
     assert candidate_images["web"]["source"] == (
         "ghcr.io/j4meshub/smartscan-web@sha256:"
-        "c87580d99441003b8131c6a2bf9dfb0ff2fa5206d2794d4ae0b1f1668a13a882"
+        "63e6ae0f1327ad3784ec76839d93439a7d66f6d0fdb3b48d35acc42a6ec6ce7e"
     )
     assert candidate_images["web"]["expected_revision"] == (
-        "6f3fa6558f938f0da3a791d7bbc66937565ed60d"
+        "d138dd9193f27ce80bfefae995d3ef08cb4ca4bb"
     )
     assert candidate_images["web"] != base_images["web"]
     for service in set(base_images) - {"web"}:
@@ -122,15 +122,16 @@ def test_incremental_release_chain_validates_current_base_against_previous_relea
     assert base.base_release_id == root["release_id"]
     assert base.base_release_manifest_sha256 == hashlib.sha256(lineage[0].read_bytes()).hexdigest()
     assert [json.loads(path.read_text(encoding="utf-8"))["release_id"] for path in lineage] == [
+        "smartscan-uat-2026-12-01-web-file-read-fix",
         "smartscan-uat-2026-12-01-http-upload-fix",
         "smartscan-uat-2026-11-30-web-security-fix",
         "smartscan-uat-2026-11-26-worker-fix",
         "smartscan-uat-2026-11-24",
     ]
-    assert offline.BASE_WEB_ARCHIVE_SIZE == 29_255_680
+    assert offline.BASE_WEB_ARCHIVE_SIZE == 31_846_400
     assert (
         offline.BASE_WEB_ARCHIVE_SHA256
-        == "361f6052fe442cfb8e29f3b099d57b0310792c2baed523f00ea4258d168b3c34"
+        == "ec390c5387f6d359af614c9f40fe3ee3588b33f4936741ec95782e3bb7f4a8b0"
     )
 
 
@@ -568,7 +569,7 @@ def test_publish_network_contract_and_upload_set_are_fixed(tmp_path: Path) -> No
     assert offline._validate_publish_network(path) == value
     release = offline.load_release()
     assert offline._upload_names(release) == [
-        "smartscan-web-c87580d99441-linux-amd64.docker.tar",
+        "smartscan-web-63e6ae0f1327-linux-amd64.docker.tar",
         "release-map.json",
         "release-manifest.json",
         "publish-network.json",

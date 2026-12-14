@@ -29,9 +29,10 @@ from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-12-02-web-openssl-fix.json"
+RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-12-14-web-ai-suggestions.json"
 WITHDRAWN_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-27-web-loopback.json"
-BASE_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-12-01-web-file-read-fix.json"
+BASE_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-12-02-web-openssl-fix.json"
+FILE_READ_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-12-01-web-file-read-fix.json"
 INITIAL_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-24.json"
 WORKER_RELEASE_MANIFEST = ROOT / "deploy" / "releases" / "uat-2026-11-26-worker-fix.json"
 SECURITY_WEB_RELEASE_MANIFEST = (
@@ -43,6 +44,7 @@ AUDITED_RELEASE_MANIFESTS = (
     WORKER_RELEASE_MANIFEST,
     SECURITY_WEB_RELEASE_MANIFEST,
     HTTP_UPLOAD_RELEASE_MANIFEST,
+    FILE_READ_RELEASE_MANIFEST,
     BASE_RELEASE_MANIFEST,
     RELEASE_MANIFEST,
 )
@@ -78,8 +80,8 @@ REDIRECT_SUFFIXES = (
 )
 BASE_WORKER_ARCHIVE_SIZE = 499_025_920
 BASE_WORKER_ARCHIVE_SHA256 = "4f71e50cd25b0d40cc201b87cef6859c746fe9c7f490832859c553c7dd7b99db"
-BASE_WEB_ARCHIVE_SIZE = 29_255_680
-BASE_WEB_ARCHIVE_SHA256 = "361f6052fe442cfb8e29f3b099d57b0310792c2baed523f00ea4258d168b3c34"
+BASE_WEB_ARCHIVE_SIZE = 31_846_400
+BASE_WEB_ARCHIVE_SHA256 = "ec390c5387f6d359af614c9f40fe3ee3588b33f4936741ec95782e3bb7f4a8b0"
 PUBLISH_NETWORK_NAME = "smartscan-uat-publish"
 PUBLISH_NETWORK_RISK = "loopback-proxy-has-theoretical-egress"
 EXISTING_UAT_NETWORKS = tuple(
