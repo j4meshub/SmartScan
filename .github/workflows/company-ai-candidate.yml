@@ -28,11 +28,32 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" |
             jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .conclusion == "success" and .path == ".github/workflows/container-publish.yml"'
           gh run download "$SOURCE_RUN" --name container-publish-ai-gateway --dir source
+          gh run download "$SOURCE_RUN" --name container-publish-web --dir source
           python -m tools.ci_company_ai_candidate
           ref=$(jq -r .gateway.source candidate-map.json)
           gh attestation verify "oci://$ref" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/container-publish.yml"
           short_path=$(jq -r .gateway.archive_name candidate-map.json)
           echo "ARCHIVE=.smartscan-offline-transfer/images/company-ai-candidate/$short_path" >> "$GITHUB_ENV"
+          gh attestation verify "oci://$(jq -er .source web-archive.json)" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/container-publish.yml"
+          echo "WEB_ARCHIVE=.smartscan-offline-transfer/images/company-ai-candidate/$(jq -er .archive_name web-archive.json)" >> "$GITHUB_ENV"
+      - name: 扫描 Web 全部 Critical
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          input: ${{ env.WEB_ARCHIVE }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: false
+          severity: CRITICAL
+          vuln-type: os,library
+      - name: 扫描 Web 可修复 High 和 Critical
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          input: ${{ env.WEB_ARCHIVE }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+          vuln-type: os,library
       - name: 扫描最终归档全部 Critical
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
@@ -63,15 +84,20 @@ jobs:
         run: |
           set -euo pipefail
           docker load -i "$ARCHIVE"
+          docker load -i "$WEB_ARCHIVE"
+          docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/cat "$(jq -er .local_tag web-archive.json)" /var/www/h5/app.js | cmp - apps/h5/app.js
           tag=$(jq -r .gateway.local_tag candidate-map.json)
           docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:size=16m --cpus 1 --memory 1g --pids-limit 128 -i --entrypoint python "$tag" -c '
           import json, os, sys
-          from app.providers import ProviderDefinition
+          from app.providers import ProviderDefinition, load_provider_registry
           p = json.load(sys.stdin)
           p.update(base_url="https://example.invalid/v1", model="fixture")
           d = ProviderDefinition.model_validate(p)
           assert d.max_cost_per_request_microusd == d.daily_cost_limit_microusd == 0
           assert (d.concurrency_limit, d.requests_per_minute, d.max_retries) == (1, 3, 0)
+          p.update(model="Citie-m8p")
+          registry = load_provider_registry({"SMARTSCAN_AI_PROVIDERS": json.dumps([p]), "SMARTSCAN_COMPANY_UAT_RPM": "12"})
+          assert registry.get("company-uat-trial").definition.requests_per_minute == 12
           assert (os.getuid(), os.getgid()) == (10001, 10001)
           print("uid=10001 gid=10001 zero_cost_trial=passed")
           ' < deploy/compose/company-ai-provider.json.template
@@ -80,7 +106,17 @@ jobs:
       - name: 记录待接受制品摘要
         run: |
           jq -r '.gateway | {source,platform_manifest,config_digest,archive_name,archive_size,archive_sha256}' candidate-map.json
-          sha256sum candidate-map.json
+          sha256sum candidate-map.json company-ai-resident.yml web-release.json web-archive.json
+      - name: 保存独立候选审核资料
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: company-ai-review-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            web-release.json
+            web-archive.json
+            candidate-map.json
+            company-ai-resident.yml
       - name: 保存待接受归档与映射
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -89,4 +125,8 @@ jobs:
           if-no-files-found: error
           path: |
             candidate-map.json
+            company-ai-resident.yml
+            web-release.json
+            web-archive.json
+            ${{ env.WEB_ARCHIVE }}
             ${{ env.ARCHIVE }}

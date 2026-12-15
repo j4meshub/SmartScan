@@ -474,7 +474,8 @@ def test_empty_complex_ocr_candidate_does_not_erase_current_cpu_ocr() -> None:
             assert page.ocr_result_version == page.active_result_version == 1
 
 
-def test_common_ai_worker_resumes_completed_steps_without_duplicate_results() -> None:
+def test_common_ai_worker_resumes_completed_steps_without_duplicate_results(monkeypatch) -> None:
+    monkeypatch.setattr(main.settings, "job_retry_base_seconds", 61)
     with TestClient(main.app) as client:
         headers, _ = register(client, "ai_resume")
         project_id, page_id = create_processed_page(client, headers)
@@ -482,19 +483,25 @@ def test_common_ai_worker_resumes_completed_steps_without_duplicate_results() ->
         task_view = create_enhancement(client, headers, page_id, "ai-common-resume-0001")
         gateway = FakeCommonGateway(fail_once_on="detect_orientation", retryable=True)
 
+        started = datetime.now(UTC)
         process_ai_claim(_claim(task_view, worker_id="ai-resume-1"), gateway=gateway)
         with SessionLocal() as db:
             job = db.get(ProcessingJob, str(task_view["processing_job_id"]))
             task = db.get(AiEnhancementTask, str(task_view["id"]))
             assert job is not None and job.status == JobStatus.failed_retryable
             assert task is not None and task.status == "queued"
-            job.available_at = datetime.now(UTC)
-            db.commit()
+            assert job.available_at.replace(tzinfo=UTC) >= started + timedelta(seconds=61)
+            retry_at = job.available_at.replace(tzinfo=UTC)
+            assert (
+                claim_ai_job_by_id(
+                    db, job.id, worker_id="early", now=retry_at - timedelta(seconds=1)
+                )
+                is None
+            )
         hidden = client.get(f"/v1/pages/{page_id}/ai-enhancements", headers=headers).json()[0]
         assert hidden["candidate_result"] is None
         assert hidden["evidence"] is None
 
-        retry_at = datetime.now(UTC) + timedelta(seconds=1)
         process_ai_claim(
             _claim(task_view, worker_id="ai-resume-2", now=retry_at),
             gateway=gateway,
@@ -542,13 +549,14 @@ def test_book_page_number_is_only_applied_after_acceptance() -> None:
         (502, "ai_gateway_request_failed"),
         (503, "ai_gateway_request_failed"),
         (409, "ai_gateway_request_failed"),
+        (422, "ai_gateway_request_failed"),
     ],
 )
 def test_gateway_failure_preserves_base_page(
     monkeypatch: pytest.MonkeyPatch, fault: int | str, expected_error: str
 ) -> None:
     # 只限制本测试的任务领取次数。502/503 是网关返回给 Worker 的状态。
-    if fault != 409:
+    if fault not in (409, 422):
         monkeypatch.setattr(main.settings, "job_max_attempts", 1)
     attempts = []
 

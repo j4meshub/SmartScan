@@ -455,4 +455,25 @@ def load_provider_registry(
             raise ProviderConfigurationError("SMARTSCAN_AI_PROVIDERS is invalid") from exc
         if not definitions:
             definitions = default_provider_definitions()
+    # 仅允许受控常驻配置提升原单任务限额，不修改含站点参数的原始文件。
+    resident_rpm = environment.get("SMARTSCAN_COMPANY_UAT_RPM")
+    if resident_rpm is not None:
+        if len(definitions) != 1 or resident_rpm != "12":
+            raise ProviderConfigurationError("invalid resident UAT rate policy")
+        selected = definitions[0]
+        if not (
+            selected.id == "company-uat-trial"
+            and selected.enabled
+            and selected.kind == ProviderKind.CUSTOM_VLM
+            and selected.api_style == ApiStyle.OPENAI_CHAT
+            and selected.media_transfer_mode == MediaTransferMode.INLINE_DATA_URL
+            and selected.model == "Citie-m8p"
+            and selected.api_key_env == "COMPANY_VISION_API_KEY"
+            and selected.concurrency_limit == 1
+            and selected.max_retries == 0
+            and selected.daily_cost_limit_usd == selected.max_cost_per_request_usd == 0
+            and selected.requests_per_minute in (3, 12)
+        ):
+            raise ProviderConfigurationError("incompatible resident UAT provider")
+        definitions = [selected.model_copy(update={"requests_per_minute": 12})]
     return ProviderRegistry(definitions, environment)

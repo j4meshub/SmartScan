@@ -29,6 +29,7 @@ from .tasks import (
     StructuredTaskError,
     build_provider_request_plan,
     build_result_evidence,
+    output_rejection_code,
     task_schema_catalog,
     validate_result,
     validate_task,
@@ -366,8 +367,10 @@ def create_app() -> FastAPI:
                 network_result.evidence.request_body_bytes,
                 network_result.evidence.response_body_bytes,
                 pending.charged_cost_microusd,
+                reason=output_rejection_code(exc),
             )
-            raise HTTPException(status_code=502, detail="provider_output_rejected") from exc
+            # 已收到完整 HTTP 响应。重复发送同一页面不能修复结果契约。
+            raise HTTPException(status_code=422, detail="provider_output_rejected") from None
         except RuntimeError as exc:
             executor.finish_output_rejected(
                 adapter,

@@ -847,6 +847,6 @@ def test_execute_endpoint_treats_invalid_provider_output_as_upstream_failure(
             },
         )
 
-    assert response.status_code == 502
+    assert response.status_code == 422
     assert response.json() == {"detail": "provider_output_rejected"}
     assert "do not reflect this" not in response.text

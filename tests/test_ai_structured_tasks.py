@@ -349,6 +349,43 @@ def test_provider_plans_are_deterministic_and_not_network_ready(
     assert TASK_ID in json.dumps(plan.request_body)
 
 
+def test_orientation_chat_plan_and_sanitized_rejections():
+    task = tasks.validate_task(task_payload("detect_orientation"))
+    adapter = provider_adapter("openai_chat")
+    plan = tasks.build_provider_request_plan(adapter, task)
+    text = plan.request_body["messages"][0]["content"][0]["text"]
+    assert "rotation_degrees" in text and "insufficient_evidence" in text
+    assert str(task.task_id) in text and "0, 90, 180 or 270" in text
+    assert set(plan.response_schema["required"]) == set(plan.response_schema["properties"])
+    good = result_payload("detect_orientation")
+    for finish, content, code in [
+        ("length", json.dumps(good), "provider_output_truncated"),
+        ("stop", "not-json", "provider_output_json"),
+        ("stop", json.dumps({**good, "rotation_degrees": 15}), "provider_output_schema"),
+        ("stop", json.dumps({**good, "task_id": PAGE_ID}), "provider_output_mismatch"),
+        ("stop", json.dumps({**good, "private-field": "private"}), "provider_output_schema"),
+        ("stop", json.dumps(good), None),
+    ]:
+        wire = json.dumps(
+            {
+                "choices": [
+                    {"finish_reason": finish, "message": {"role": "assistant", "content": content}}
+                ]
+            }
+        ).encode()
+        if code is None:
+            assert (
+                tasks.validate_wire_result(task, adapter.definition.api_style, wire)[
+                    0
+                ].rotation_degrees
+                == 90
+            )
+        else:
+            with pytest.raises((tasks.StructuredTaskError, ValidationError)) as exc:
+                tasks.validate_wire_result(task, adapter.definition.api_style, wire)
+            assert tasks.output_rejection_code(exc.value) == code
+
+
 def test_provider_plan_requires_declared_capability() -> None:
     task = tasks.validate_task(task_payload("ocr_formula"))
     adapter = provider_adapter("custom", ["document_understanding"])
