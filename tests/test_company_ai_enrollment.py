@@ -21,6 +21,28 @@ def test_trial_rejects_unaccepted_web_or_ambiguous_base(monkeypatch):
             ci_company_ai_candidate.trial_base()
 
 
+def test_d140_web_is_the_only_delta_against_the_d139_trial_base():
+    # 复核两个独立的已接受版本，不能把最新清单直接当作联调基线。
+    root = Path(__file__).resolve().parents[1]
+    path = root / "deploy/releases/uat-2026-12-14-web-ai-suggestions.json"
+    updated = smartscan_offline_images.load_release(path)
+    assert updated.raw_sha256 == "74d07422902951c3f227ab149927064a534303b61a500bed3c56d6d3356e13c9"
+    baseline = ci_company_ai_candidate.trial_base()
+    assert json.loads(path.read_bytes())["base_release_manifest_sha256"] == baseline.raw_sha256
+    original = {image.service: image for image in baseline.images}
+    current = {image.service: image for image in updated.images}
+    assert current.keys() == original.keys()
+    assert {key for key in current if current[key] != original[key]} == {"web"}
+    overlay = yaml.safe_load(
+        (root / "deploy/compose/docker-compose.uat-company-ai.yml").read_bytes()
+    )
+    services = overlay["services"]
+    assert set(services) == {"api", "worker-ai", "ai-gateway"}
+    assert all("ports" not in service for service in services.values())
+    assert services["ai-gateway"]["image"] == "smartscan-uat-ai-gateway:sha256-3b3a2617c8ce"
+    assert all("image" not in services[key] for key in ("api", "worker-ai"))
+
+
 def test_accepted_trial_matches_pinned_base_and_profile():
     root = Path(__file__).resolve().parents[1]
     raw = (root / "deploy/releases/company-ai-trial-map.json").read_bytes()
