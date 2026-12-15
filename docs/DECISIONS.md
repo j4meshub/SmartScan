@@ -1116,3 +1116,9 @@ HTTPS 用户入口暂未就绪，优先安排自助 AI、可靠性、资源检�
 受控常驻配置仅将批准的单个公司自托管 Provider 调整为每滚动分钟 12 次，足够 3 页扫书或 4 页普通推荐。并发仍为 1，Provider 内部自动重试为 0，费用为零。AI Worker 的任务退避基数为 61 秒，跨过一分钟窗口，CPU Worker 不变。限流拒绝必须先在事务中释放调用名额。
 
 AI Worker 沿用两个 CPU Worker 的 `on-failure:3`，只应对进程异常退出。业务校验失败不重启进程。主机维护后人工恢复，其他服务策略不变。D-141 数据边界、密钥文件和固定发布接受流程继续有效。
+
+## D-144 公司 AI 常驻联调固定制品接受
+
+2026-12-15，共同使用人接受运行 `49496256440` 的 [Web、网关、归档和叠加配置](AI_UAT_COMPANY.md)，授权准备并部署至受控 UAT。保留原 Key，验证只使用合成图，不重放用户失败页面。不授权生产发布。
+
+固定 [Web 发布清单](../deploy/releases/uat-2026-12-15-web-ai-c7976cf1a19e.json)、[Web 归档证据](../deploy/releases/company-ai-resident-web-archive.json)和[公司网关映射](../deploy/releases/company-ai-resident-map.json)保留 CI 原始字节，生成时的待接受字段不回写。Web 只改变 D-140 的 Web 引用，网关另以受限叠加配置替换 D-139 运行引用。D-139 和 D-140 原证据保留。按 D-143 的切换、退避与回退顺序执行，数据库、共享 Nginx、CPU Worker 与模型均不变。

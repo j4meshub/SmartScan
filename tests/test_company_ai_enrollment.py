@@ -88,6 +88,44 @@ def test_web_delta_and_resident_overlay_are_separate_candidates(tmp_path):
         ci.next_image("api", entry, rev, base)
 
 
+def test_accepted_resident_pair_is_bound_to_exact_web_gateway_and_overlay():
+    from tools import smartscan_offline_images as offline
+
+    releases = offline.ROOT / "deploy/releases"
+    release = offline.load_release(releases / "uat-2026-12-15-web-ai-c7976cf1a19e.json")
+    web_raw = (releases / "company-ai-resident-web-archive.json").read_bytes()
+    ai_raw = (releases / "company-ai-resident-map.json").read_bytes()
+    assert (
+        hashlib.sha256(web_raw).hexdigest()
+        == "e00c01e7ceaf461f8845e701a83b3f0e7347911269cde9f765314b3c89c0ac07"
+    )
+    assert (
+        hashlib.sha256(ai_raw).hexdigest()
+        == "d55a4d6285017c9eab2b26283dc118578a54855a45340d914f602b1149f22150"
+    )
+    mapping, web = json.loads(ai_raw), json.loads(web_raw)
+    assert (
+        release.raw_sha256
+        == mapping["base_manifest_sha256"]
+        == "f8e84cbcd83f6ae24316b37a178f789542d5e6bc26c2524b98b8232feb585d71"
+    )
+    assert (
+        release.base_release_manifest_sha256 == ci_company_ai_candidate.resident_base().raw_sha256
+    )
+    assert release.changed_services == ("web",)
+    assert mapping["unchanged_sources"] == {
+        image.service: image.source for image in release.images if image.service != "ai-gateway"
+    }
+    assert mapping["unchanged_sources"]["web"] == web["source"]
+    gateway = mapping["gateway"]
+    assert gateway["revision"] == web["revision"] == "cb3451e1b4338b26524bc7a5f097c417232735d0"
+    overlay = ci_company_ai_candidate.resident_overlay(gateway).encode()
+    assert (
+        hashlib.sha256(overlay).hexdigest()
+        == "d90edbd17e97e14491273bd2c1ac64dec90b70f5e5c5025a38c979fa230bec36"
+    )
+
+
 def test_accepted_trial_matches_pinned_base_and_profile():
     root = Path(__file__).resolve().parents[1]
     raw = (root / "deploy/releases/company-ai-trial-map.json").read_bytes()
