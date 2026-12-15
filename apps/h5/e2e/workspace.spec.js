@@ -8,10 +8,11 @@ async function expectNoWcagViolations(page) {
   expect(result.violations, result.violations.map(item => `${item.id}: ${item.help}`).join("\n")).toEqual([]);
 }
 
-async function installMockApi(page, {authenticated = false, aiAvailable = true, aiExecutionMode = "mock"} = {}) {
+async function installMockApi(page, {authenticated = false, aiAvailable = true, aiExecutionMode = "mock", aiEnabled = false} = {}) {
   let exports = [];
   let project = {id:"p1",owner_user_id:"u1",title:"期中资料",suggested_name:null,suggested_name_source:null,mode:"document",reading_order:"ltr",ai_enabled:false,ai_consent_version:null,ai_enabled_by_user_id:null,ai_enabled_at:null,created_at:"2026-10-20T00:00:00Z",updated_at:"2026-10-20T00:00:00Z"};
   let scanPage = {id:"page1",project_id:"p1",page_number:1,size_bytes:68,mime_type:"image/png",original_mime_type:"image/png",quality_warning:"low_contrast",quality_score:.7,quality_details:{},rotation_degrees:0,active_result_version:1,review_status:"pending",review_reason:null,reviewed_by_user_id:null,reviewed_at:null,ocr_text:null};
+  if (aiEnabled) Object.assign(project,{ai_enabled:true,ai_consent_version:"2026-10-01",ai_enabled_by_user_id:"u1",ai_enabled_at:"2026-10-20T00:02:00Z"});
   let enhancements = [];
   await page.addInitScript(({authenticated}) => {
     localStorage.setItem("smartscan.api", `${location.origin}/api`);
@@ -249,6 +250,42 @@ test("AI 未配置时保持基础编辑与导出可用且不允许发起建议",
   await dialog.getByRole("checkbox", {name:"为此项目启用 AI"}).click();
   await expect(dialog.getByRole("checkbox", {name:"为此项目启用 AI"})).not.toBeChecked();
   await expect(dialog.locator("#aiMessage")).toContainText("基础扫描与导出不受影响");
+});
+
+test("恢复基础模式后可取消误点的排队任务并保留已接受建议，不再发起推理", async ({page}) => {
+  await installMockApi(page, {authenticated:true, aiAvailable:false, aiEnabled:true});
+  const base={project_id:"p1",page_id:"page1",enhancement_kind:"recommended",source_result_version:1};
+  const accepted={...base,id:"first",processing_job_id:"job-first",status:"accepted",
+    candidate_result:{tasks:{extract_title:{candidates:[{text:"合成页标题",confidence:1}]}}}};
+  const duplicate={...base,id:"second",processing_job_id:"job-second",status:"queued"};
+  const writes=[];
+  await page.route("**/api/v1/**",async route=>{
+    const request=route.request();
+    const path=new URL(request.url()).pathname;
+    if(request.method()!=="GET") writes.push([request.method(),path]);
+    if(path==="/api/v1/pages/page1/ai-enhancements"&&request.method()==="GET"){
+      return route.fulfill({json:[duplicate,accepted]});
+    }
+    if(path==="/api/v1/jobs/job-second/cancel"&&request.method()==="POST"){
+      duplicate.status="canceled";
+      return route.fulfill({json:{id:"job-second",status:"canceled"}});
+    }
+    return route.fallback();
+  });
+  await page.goto("/smartscan/#project=p1");
+  const dialog=page.getByRole("dialog");
+  await expect(dialog.getByText(/AI 服务未配置/)).toBeVisible();
+  await expect(dialog.getByRole("checkbox",{name:"为此项目启用 AI"})).toBeChecked();
+  await dialog.getByRole("button",{name:"刷新建议状态"}).click();
+  const repeat=dialog.getByRole("button",{name:"重新获取智能建议"});
+  await expect(repeat).toBeDisabled();
+  page.once("dialog",prompt=>prompt.accept());
+  await dialog.getByRole("button",{name:"取消排队"}).click();
+  await expect(dialog.getByText("合成页标题")).toBeVisible();
+  await expect(dialog.getByText(/没有新增图像版本/)).toBeVisible();
+  await expect(repeat).toBeDisabled();
+  await expect(dialog.getByRole("button",{name:"生成导出"})).toBeEnabled();
+  expect(writes).toEqual([["POST","/api/v1/jobs/job-second/cancel"]]);
 });
 
 test("用户可放弃 AI 候选且基础页面版本保持不变", async ({page}) => {
