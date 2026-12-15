@@ -537,6 +537,8 @@ def test_non_retryable_ai_failure_preserves_base_page() -> None:
         headers, _ = register(client, "ai_degrade")
         project_id, page_id = create_processed_page(client, headers)
         enable_ai(client, headers, project_id)
+        before = client.get(f"/v1/pages/{page_id}/content", headers=headers)
+        assert before.status_code == 200 and before.content
         task_view = create_enhancement(client, headers, page_id, "ai-common-degrade-0001")
         gateway = FakeCommonGateway(fail_once_on="classify_page", retryable=False)
 
@@ -552,6 +554,23 @@ def test_non_retryable_ai_failure_preserves_base_page() -> None:
             assert page is not None and page.active_result_version == 1
         preview = client.get(f"/v1/pages/{page_id}/content", headers=headers)
         assert preview.status_code == 200
+        assert preview.content == before.content
+        for fmt, signature in (("jpg", b"\xff\xd8"), ("pdf", b"%PDF")):
+            exported = client.post(
+                f"/v1/projects/{project_id}/exports",
+                json={"format": fmt, "quality": "balanced", "include_ocr_text": fmt == "pdf"},
+                headers=headers,
+            )
+            assert exported.status_code == 201
+            assert exported.json()["status"] == "ready"
+            (artifact,) = exported.json()["artifacts"]
+            path = f"/v1/export-artifacts/{artifact['id']}/content"
+            download = client.get(path, headers=headers)
+            assert download.status_code == 200 and download.content.startswith(signature)
+            part = client.get(path, headers={**headers, "Range": "bytes=0-15"})
+            assert part.status_code == 206 and part.content == download.content[:16]
+            assert part.headers["content-range"] == f"bytes 0-15/{len(download.content)}"
+        assert gateway.calls == ["classify_page"]
 
 
 def test_mismatched_gateway_evidence_is_rejected_without_mutating_page() -> None:
