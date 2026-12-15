@@ -4,6 +4,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -15,13 +16,14 @@ from services.api.app.database import SessionLocal
 from services.api.app.job_service import JobClaim, claim_ai_job_by_id
 from services.api.app.models import (
     AiEnhancementTask,
+    AiMediaGrant,
     JobStatus,
     PageResult,
     ProcessingJob,
     ScanPage,
     ScanProject,
 )
-from services.worker.app.ai_gateway import AiGatewayError, AiGatewayResult
+from services.worker.app.ai_gateway import AiGatewayClient, AiGatewayError, AiGatewayResult
 from services.worker.app.ai_main import process_ai_claim
 
 
@@ -532,7 +534,42 @@ def test_book_page_number_is_only_applied_after_acceptance() -> None:
             assert page.book_page_number_result_version == page.active_result_version == 2
 
 
-def test_non_retryable_ai_failure_preserves_base_page() -> None:
+@pytest.mark.parametrize(
+    ("fault", "expected_error"),
+    [
+        ("timeout", "ai_gateway_timeout"),
+        ("unavailable", "ai_gateway_unavailable"),
+        (502, "ai_gateway_request_failed"),
+        (503, "ai_gateway_request_failed"),
+        (409, "ai_gateway_request_failed"),
+    ],
+)
+def test_gateway_failure_preserves_base_page(
+    monkeypatch: pytest.MonkeyPatch, fault: int | str, expected_error: str
+) -> None:
+    # 只限制本测试的任务领取次数。502/503 是网关返回给 Worker 的状态。
+    if fault != 409:
+        monkeypatch.setattr(main.settings, "job_max_attempts", 1)
+    attempts = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        attempts.append(request.url.path)
+        if fault == "timeout":
+            raise httpx.ReadTimeout("synthetic timeout", request=request)
+        if fault == "unavailable":
+            raise httpx.ConnectError("synthetic outage", request=request)
+        assert isinstance(fault, int)
+        return httpx.Response(fault, json={"detail": "synthetic-private-response"})
+
+    gateway = AiGatewayClient(
+        Settings(
+            ai_gateway_url="http://ai-gateway:8010",
+            ai_internal_token="i" * 32,
+            ai_provider_id="company-uat-trial",
+            ai_internal_media_url="http://api:8000/v1/internal/ai-media",
+        ),
+        transport=httpx.MockTransport(respond),
+    )
     with TestClient(main.app) as client:
         headers, _ = register(client, "ai_degrade")
         project_id, page_id = create_processed_page(client, headers)
@@ -540,8 +577,6 @@ def test_non_retryable_ai_failure_preserves_base_page() -> None:
         before = client.get(f"/v1/pages/{page_id}/content", headers=headers)
         assert before.status_code == 200 and before.content
         task_view = create_enhancement(client, headers, page_id, "ai-common-degrade-0001")
-        gateway = FakeCommonGateway(fail_once_on="classify_page", retryable=False)
-
         process_ai_claim(_claim(task_view, worker_id="ai-degrade"), gateway=gateway)
 
         with SessionLocal() as db:
@@ -550,7 +585,12 @@ def test_non_retryable_ai_failure_preserves_base_page() -> None:
             page = db.get(ScanPage, page_id)
             assert job is not None and job.status == JobStatus.failed_final
             assert task is not None and task.status == "failed"
-            assert task.error_code == "ai_gateway_timeout"
+            assert task.error_code == expected_error and not task.candidate_result
+            assert job.attempts == 1 and job.error == expected_error
+            grant = db.scalars(
+                select(AiMediaGrant).where(AiMediaGrant.enhancement_task_id == task.id)
+            ).one()
+            assert grant.revoked_at is not None
             assert page is not None and page.active_result_version == 1
         preview = client.get(f"/v1/pages/{page_id}/content", headers=headers)
         assert preview.status_code == 200
@@ -570,7 +610,7 @@ def test_non_retryable_ai_failure_preserves_base_page() -> None:
             part = client.get(path, headers={**headers, "Range": "bytes=0-15"})
             assert part.status_code == 206 and part.content == download.content[:16]
             assert part.headers["content-range"] == f"bytes 0-15/{len(download.content)}"
-        assert gateway.calls == ["classify_page"]
+        assert attempts == ["/v1/tasks/company-uat-trial/execute"]
 
 
 def test_mismatched_gateway_evidence_is_rejected_without_mutating_page() -> None:
