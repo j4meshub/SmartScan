@@ -14,7 +14,11 @@ services:
     environment: *ai-environment
     env_file: [*ai-token]
   worker-ai:
-    environment: *ai-environment
+    restart: "on-failure:3"
+    environment:
+      <<: *ai-environment
+      # 只有 AI 任务使用长退避，跨过完整的滚动限流窗口，避免立即耗尽领取次数。
+      SMARTSCAN_JOB_RETRY_BASE_SECONDS: "61"
     env_file: [*ai-token]
   ai-gateway:
     image: smartscan-uat-ai-gateway:sha256-3b3a2617c8ce
@@ -22,6 +26,7 @@ services:
     environment:
       <<: *ai-environment
       SMARTSCAN_STORAGE_ROOT: /tmp/smartscan-data
+      SMARTSCAN_COMPANY_UAT_RPM: "12"
     env_file:
       - *ai-token
       - path: /etc/smartscan/uat/company-ai-provider.env

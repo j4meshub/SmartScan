@@ -508,6 +508,8 @@ def validate_wire_result(
         if not isinstance(choices, list) or len(choices) != 1:
             raise StructuredTaskError("chat_choice_invalid")
         choice = choices[0]
+        if isinstance(choice, dict) and choice.get("finish_reason") == "length":
+            raise StructuredTaskError("chat_output_truncated")
         if not isinstance(choice, dict) or choice.get("finish_reason") != "stop":
             raise StructuredTaskError("chat_completion_incomplete")
         message = choice.get("message")
@@ -628,6 +630,22 @@ def build_result_evidence(
     )
 
 
+def output_rejection_code(error: Exception) -> str:
+    """只保存固定分类，禁止把模型回答、字段名或校验异常文本写入运行记录。"""
+    if isinstance(error, ValidationError):
+        return "provider_output_schema"
+    if isinstance(error, StructuredTaskError):
+        return {
+            "chat_output_truncated": "provider_output_truncated",
+            "chat_completion_incomplete": "provider_output_incomplete",
+            "chat_message_invalid": "provider_output_message",
+            "chat_choice_invalid": "provider_output_choice",
+            "provider_output_invalid_json": "provider_output_json",
+            "provider_result_task_mismatch": "provider_output_mismatch",
+        }.get(str(error), "provider_output_contract")
+    return "provider_output_rejected"
+
+
 def _provider_instructions(task: StructuredTask) -> str:
     parameters = json.dumps(
         task.parameters.model_dump(mode="json"),
@@ -700,6 +718,18 @@ def build_provider_request_plan(
         }
     elif definition.api_style.value == "openai_chat":
         endpoint_path = "/chat/completions"
+        if isinstance(task, DetectOrientationTask):
+            # 代理可能只转发消息正文，明确区分输入角度与结果字段。
+            result_schema["required"] = list(result_schema["properties"])
+            instructions += (
+                " Return exactly one small JSON object, without reasoning, markdown or extra keys."
+                f' Use schema_version "1.0", task_type "detect_orientation", task_id "{task.task_id}".'
+                " Set rotation_degrees to the clockwise correction needed to read this image"
+                " (integer 0, 90, 180 or 270), not the input field current_rotation_degrees."
+                " Use numeric confidence from 0 to 1. evidence_codes must be an array of at most"
+                ' four values from "text_direction", "layout_direction", "insufficient_evidence".'
+                " If uncertain, use low confidence and insufficient_evidence. Do not transcribe text."
+            )
         request_body = {
             "model": model,
             "temperature": 0,

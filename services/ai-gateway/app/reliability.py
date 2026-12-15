@@ -238,28 +238,29 @@ class ReliabilityStore:
                     state.circuit_state = "open"
                     state.open_until = now + timedelta(seconds=definition.circuit_open_seconds)
                     state.half_open_lease_until = None
-                raise ReliabilityError("ai_rate_limit_exceeded")
-
-            attempt_number = call.attempt_count + 1
-            attempt_id = str(uuid.uuid4())
-            charge = definition.max_cost_per_request_microusd
-            call.attempt_count = attempt_number
-            call.charged_cost_microusd += charge
-            call.lease_expires_at = now + timedelta(seconds=CALL_LEASE_SECONDS)
-            session.add(
-                AiProviderAttempt(
-                    id=attempt_id,
-                    call_id=call_id,
-                    provider_id=provider_id,
-                    attempt_number=attempt_number,
-                    outcome="in_progress",
-                    charged_cost_microusd=charge,
-                    request_body_bytes=0,
-                    response_body_bytes=0,
-                    started_at=now,
+            else:
+                attempt_number = call.attempt_count + 1
+                attempt_id = str(uuid.uuid4())
+                charge = definition.max_cost_per_request_microusd
+                call.attempt_count = attempt_number
+                call.charged_cost_microusd += charge
+                call.lease_expires_at = now + timedelta(seconds=CALL_LEASE_SECONDS)
+                session.add(
+                    AiProviderAttempt(
+                        id=attempt_id,
+                        call_id=call_id,
+                        provider_id=provider_id,
+                        attempt_number=attempt_number,
+                        outcome="in_progress",
+                        charged_cost_microusd=charge,
+                        request_body_bytes=0,
+                        response_body_bytes=0,
+                        started_at=now,
+                    )
                 )
-            )
-            return attempt_id, attempt_number
+                return attempt_id, attempt_number
+        # 先提交拒绝状态并释放并发名额，再向调用方报告限流。
+        raise ReliabilityError("ai_rate_limit_exceeded")
 
     def finish_attempt(
         self,
@@ -400,6 +401,7 @@ class ReliabilityStore:
                 "open_until": state.open_until,
                 "active_calls": int(active or 0),
                 "attempts_last_minute": int(attempts or 0),
+                "requests_per_minute": definition.requests_per_minute,
                 "charged_cost_microusd_today": int(charged or 0),
             }
 
@@ -589,15 +591,17 @@ class ReliableProviderExecutor:
         request_body_bytes: int,
         response_body_bytes: int,
         charged_cost_microusd: int,
+        *,
+        reason: str = "provider_output_rejected",
     ) -> None:
-        self._store.finish_call(adapter.definition, call_id, error_code="provider_output_rejected")
+        self._store.finish_call(adapter.definition, call_id, error_code=reason)
         self._log(
             adapter.definition,
             task,
             call_id,
             "failed",
             attempts=attempts,
-            error_code="provider_output_rejected",
+            error_code=reason,
             duration_ms=duration_ms,
             request_body_bytes=request_body_bytes,
             response_body_bytes=response_body_bytes,

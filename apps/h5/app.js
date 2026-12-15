@@ -92,6 +92,14 @@ function aiCandidateLabel(row){
 }
 function currentAiEnhancement(){ const page=editorPages[editorIndex]; return latestEnhancement(aiEnhancements,page?.active_result_version,aiEnhancementKind); }
 function stopAiPolling(){ if(aiPollTimer!==null) clearTimeout(aiPollTimer); aiPollTimer=null; }
+function aiWorkspaceMessage(enhancement){
+  const copy=editorCopy[locale];
+  if(enhancement?.status==="queued") return enhancement.error_code?copy.aiRetryWait:copy.aiQueueWait;
+  if(enhancement?.status==="failed") return copy.aiServiceError;
+  if(!aiCapabilities?.available) return "";
+  if(!editorProject?.ai_enabled) return copy.aiDisabled;
+  return enhancement?aiStatusText(enhancement.status):copy.aiEnabled;
+}
 function scheduleAiPolling(){ stopAiPolling(); if(editorProject&&shouldPollEnhancements(aiEnhancements)) aiPollTimer=setTimeout(()=>loadAiWorkspace({silent:true}),2500); }
 function renderAiWorkspace(){
   const page=editorPages[editorIndex];
@@ -114,7 +122,7 @@ function renderAiWorkspace(){
   kindSelect.querySelector('option[value="complex_ocr"]').disabled=!supportsComplex;
   const badge=$("#aiStatusBadge");
   badge.dataset.status=enhancement?.status||"idle";
-  badge.textContent=enhancement?aiStatusText(enhancement.status):(editorProject?.ai_enabled?editorCopy[locale].aiNoSuggestion:editorCopy[locale].aiDisabled);
+  badge.textContent=enhancement?aiStatusText(enhancement.status):available&&editorProject?.ai_enabled?editorCopy[locale].aiNoSuggestion:"";
   const kindSupported=aiEnhancementKind==="complex_ocr"?supportsComplex:Boolean(aiCapabilities?.enhancement_kinds?.includes("recommended"));
   const canRequest=available&&kindSupported&&editorProject?.ai_enabled&&page?.active_result_version>0&&!aiBusy&&!shouldPollEnhancements(aiEnhancements);
   $("#requestAiSuggestion").disabled=!canRequest;
@@ -148,7 +156,7 @@ async function loadAiWorkspace({silent=false}={}){
     if(editorPages[editorIndex]?.id!==expectedPageId) return;
     aiCapabilities=capabilities;
     aiEnhancements=enhancements;
-    if(!silent) $("#aiMessage").textContent=editorProject.ai_enabled?editorCopy[locale].aiEnabled:editorCopy[locale].aiDisabled;
+    if(!silent||!aiBusy) $("#aiMessage").textContent=aiWorkspaceMessage(currentAiEnhancement());
   }catch(error){
     if(editorPages[editorIndex]?.id===expectedPageId){ aiCapabilities=null; aiEnhancements=[]; $("#aiMessage").textContent=`${editorCopy[locale].aiFailed}：${localizedError(error)}`; }
   }finally{
@@ -174,7 +182,7 @@ async function requestAiSuggestion(){
     const enhancement=await request(`/v1/pages/${page.id}/ai-enhancements`,{method:"POST",headers:{"Idempotency-Key":createAiIdempotencyKey(page.id,page.active_result_version)},body:JSON.stringify({enhancement_kind:aiEnhancementKind,source_result_version:page.active_result_version})});
     if(editorPages[editorIndex]?.id!==page.id) return;
     aiEnhancements=[enhancement,...aiEnhancements.filter(item=>item.id!==enhancement.id)];
-    $("#aiMessage").textContent=aiStatusText(enhancement.status);
+    $("#aiMessage").textContent=aiWorkspaceMessage(enhancement);
   }catch(error){ $("#aiMessage").textContent=`${editorCopy[locale].aiFailed}：${localizedError(error)}`; }
   finally{ aiBusy=false; renderAiWorkspace(); scheduleAiPolling(); }
 }

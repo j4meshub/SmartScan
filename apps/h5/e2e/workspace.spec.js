@@ -240,6 +240,28 @@ test("用户可选择复杂 OCR、核对结构化候选并确认进入文字层"
   await expect(dialog.getByLabel("PDF 包含 OCR 文本层")).toBeEnabled();
 });
 
+test("AI 等待重试和最终失败会自动更新且不泄露响应", async ({page}) => {
+  await installMockApi(page, {authenticated:true,aiEnabled:true,aiExecutionMode:"provider"});
+  let failed=false;
+  await page.route("**/api/v1/pages/page1/ai-enhancements",async route=>{
+    expect(route.request().method()).toBe("GET");
+    await route.fulfill({json:[{
+      id:"task",page_id:"page1",project_id:"p1",processing_job_id:"job",
+      status:failed?"failed":"queued",source_result_version:1,enhancement_kind:"recommended",
+      error_code:failed?"private-untrusted-detail":"ai_gateway_request_failed",
+    }]});
+  });
+  await page.goto("/#project=p1");
+  const dialog=page.getByRole("dialog");
+  await expect(dialog.locator("#aiTransmissionNotice")).toContainText("无法删除");
+  await expect(dialog.locator("#aiMessage")).toContainText("等待自动重试");
+  await expect(dialog.locator("#requestAiSuggestion")).toBeDisabled();
+  failed=true;
+  await expect(dialog.locator("#aiMessage")).toContainText("基础预览和导出仍可用",{timeout:8000});
+  await expect(dialog).not.toContainText("private-untrusted-detail");
+  await expect(dialog.getByRole("button",{name:"生成导出"})).toBeEnabled();
+});
+
 test("AI 未配置时保持基础编辑与导出可用且不允许发起建议", async ({page}) => {
   await installMockApi(page, {authenticated:true,aiAvailable:false});
   await page.goto("/#project=p1");

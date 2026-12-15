@@ -394,6 +394,62 @@ def test_internal_zero_cost_is_rate_limited_and_audited(session_factory):
         store.start_attempt(definition, second)
 
 
+def resident_definition(**changes):
+    template = Path(__file__).parents[1] / "deploy/compose/company-ai-provider.json.template"
+    payload = json.loads(template.read_bytes())
+    payload.update(base_url="https://example.invalid/v1", model="Citie-m8p")
+    payload.update(changes)
+    registry = providers.load_provider_registry(
+        {"SMARTSCAN_AI_PROVIDERS": json.dumps([payload]), "SMARTSCAN_COMPANY_UAT_RPM": "12"}
+    )
+    return registry.get("company-uat-trial").definition
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"model": "other"},
+        {"id": "other"},
+        {"max_retries": 1},
+        {"concurrency_limit": 2},
+        {"requests_per_minute": 1},
+        {"daily_cost_limit_usd": 1, "max_cost_per_request_usd": 1},
+    ],
+)
+def test_resident_quota_is_scoped(change):
+    with pytest.raises(providers.ProviderConfigurationError):
+        resident_definition(**change)
+
+
+def test_resident_rolling_window_allows_three_book_pages_then_recovers(session_factory):
+    from services.api.app.ai_business import requested_tasks_for
+    from services.api.app.models import ScanProject
+
+    definition = resident_definition()
+    now = NOW
+    store = reliability.ReliabilityStore(session_factory, clock=lambda: now)
+    book = requested_tasks_for(ScanProject(mode="book"), "recommended")
+    assert len(book) == 4
+    for task_type in book * 3:
+        call = store.admit_call(definition, task_type)
+        attempt, _ = store.start_attempt(definition, call)
+        store.finish_attempt(call, attempt, error_code=None)
+        store.finish_call(definition, call, error_code=None)
+    assert store.status(definition)["attempts_last_minute"] == 12
+    call = store.admit_call(definition, book[0])
+    with pytest.raises(reliability.ReliabilityError, match="ai_rate_limit_exceeded"):
+        store.start_attempt(definition, call)
+    assert store.status(definition)["active_calls"] == 0
+    with session_factory() as session:
+        rejected = session.get(AiProviderCall, call)
+        assert rejected.status == "rejected" and rejected.attempt_count == 0
+        assert rejected.error_code == "ai_rate_limit_exceeded"
+    now += timedelta(seconds=61)
+    call = store.admit_call(definition, book[0])
+    assert store.start_attempt(definition, call)[1] == 1
+    assert store.status(definition)["charged_cost_microusd_today"] == 0
+
+
 def test_company_trial_template_covers_normal_h5_recommended_tasks(session_factory):
     from services.api.app.ai_business import requested_tasks_for
     from services.api.app.models import ScanProject

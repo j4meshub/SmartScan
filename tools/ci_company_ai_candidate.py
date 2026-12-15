@@ -1,9 +1,12 @@
-"""为主线发布的 AI Gateway 单独生成待验收的离线归档。"""
+"""为同一主线提交创建独立 Web 增量及公司网关联调候选，不替换活动清单。"""
 
 import hashlib
 import json
 import os
+import re
+import subprocess
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 from tools import smartscan_offline_images as offline
@@ -32,18 +35,53 @@ def trial_base() -> offline.ReleaseSpec:
     return base
 
 
-def build_candidate(entry: dict, revision: str) -> dict:
+def resident_base() -> offline.ReleaseSpec:
+    """仅将已通过现场组合校验的 D-140 用作新候选基线，保留 D-139 的 R5 证据。"""
+    base = trial_base()
+    path = offline.ROOT / "deploy/releases/uat-2026-12-14-web-ai-suggestions.json"
+    active = offline.load_release(path)
+    if (
+        active.raw_sha256 != "74d07422902951c3f227ab149927064a534303b61a500bed3c56d6d3356e13c9"
+        or json.loads(path.read_bytes())["base_release_manifest_sha256"] != base.raw_sha256
+        or {i for i in active.images if i.service != "web"}
+        != {i for i in base.images if i.service != "web"}
+    ):
+        raise ValueError("常驻联调基线与已验收组合不一致")
+    return active
+
+
+def resident_overlay(gateway: dict) -> str:
+    """将已核对来源的本地不可变标签写入候选副本，禁止修改已部署文件。"""
+    tag = gateway["local_tag"]
+    source = re.fullmatch(
+        r"ghcr\.io/j4meshub/smartscan-ai-gateway@sha256:([a-f0-9]{64})", gateway["source"]
+    )
+    if not source or tag != f"smartscan-uat-ai-gateway:sha256-{source[1][:12]}":
+        raise ValueError("网关来源与本地标签不一致")
+    template = (offline.ROOT / "deploy/compose/docker-compose.uat-company-ai.yml").read_text(
+        encoding="utf-8"
+    )
+    old = "smartscan-uat-ai-gateway:sha256-3b3a2617c8ce"
+    if template.count(old) != 1 or tag == old:
+        raise ValueError("网关模板或增量标签异常")
+    return template.replace(old, tag)
+
+
+def next_image(
+    service: str, entry: dict, revision: str, base: offline.ReleaseSpec
+) -> offline.ImageSpec:
+    if service not in ("ai-gateway", "web"):
+        raise ValueError("仅允许生成 Web 和公司网关候选")
     expected = build_entry(
-        service="ai-gateway",
-        image="ghcr.io/j4meshub/smartscan-ai-gateway",
+        service=service,
+        image=f"ghcr.io/j4meshub/smartscan-{service}",
         digest=entry["digest"],
         source_commit=revision,
-        sbom_artifact="container-evidence-ai-gateway",
+        sbom_artifact=f"container-evidence-{service}",
     )
     if entry != expected:
-        raise ValueError("发布条目与公司 AI 网关候选不一致")
-    base = trial_base()
-    previous = next(image for image in base.images if image.service == "ai-gateway")
+        raise ValueError("发布条目与固定服务及来源提交不一致")
+    previous = next(image for image in base.images if image.service == service)
     digest = expected["digest"]
     short = digest.removeprefix("sha256:")[:12]
     candidate = replace(
@@ -51,30 +89,78 @@ def build_candidate(entry: dict, revision: str) -> dict:
         source=expected["immutable_ref"],
         source_digest=digest,
         expected_revision=revision,
-        archive_name=f"smartscan-ai-gateway-{short}-linux-amd64.docker.tar",
-        local_tag=f"smartscan-uat-ai-gateway:sha256-{short}",
+        archive_name=f"smartscan-{service}-{short}-linux-amd64.docker.tar",
+        local_tag=f"smartscan-uat-{service}:sha256-{short}",
     )
-    if digest == previous.source_digest:
-        raise ValueError("网关候选与已有基线相同")
+    if candidate.local_tag == previous.local_tag:
+        raise ValueError("候选标签与已有基线冲突")
+    return candidate
+
+
+def web_manifest(candidate: offline.ImageSpec, created: datetime) -> dict:
+    base = resident_base()
+    document = json.loads(
+        (offline.ROOT / "deploy/releases/uat-2026-12-14-web-ai-suggestions.json").read_bytes()
+    )
+    if candidate.service != "web":
+        raise ValueError("基础发布只允许更新 Web")
+    document.update(
+        release_id=f"smartscan-uat-{created.date()}-web-ai-{candidate.source_digest[7:19]}",
+        candidate_created_at=created.isoformat(),
+        approval_status="等待用户明确接受：常驻 AI 状态与留存提示",
+        base_release_id=base.release_id,
+        base_release_manifest_sha256=base.raw_sha256,
+    )
+    web = next(item for item in document["images"] if item["service"] == "web")
+    web.update(
+        source=candidate.source,
+        local_tag=candidate.local_tag,
+        archive_name=candidate.archive_name,
+        expected_revision=candidate.expected_revision,
+    )
+    return document
+
+
+def build_archive(base: offline.ReleaseSpec, candidate: offline.ImageSpec) -> dict:
     sandbox = replace(base, release_id="company-ai-candidate")
     record = offline._build_one(offline.RegistryClient(), sandbox, candidate)
     archive = offline.DOWNLOAD_ROOT / sandbox.release_id / candidate.archive_name
     offline._verify_archive(archive, candidate, record)
-    return {
-        "status": "candidate",
-        "base_manifest_sha256": base.raw_sha256,
-        "unchanged_sources": {
-            i.service: i.source for i in base.images if i.service != candidate.service
-        },
-        "gateway": record,
-    }
+    return record
 
 
 if __name__ == "__main__":
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("仅在 CI 中生成待验收归档")
-    candidate_map = build_candidate(
-        json.loads(Path("source/ai-gateway.json").read_bytes()), os.environ["GITHUB_SHA"]
+    revision = os.environ["GITHUB_SHA"]
+    base = resident_base()
+    web, gateway = (
+        next_image(name, json.loads(Path(f"source/{name}.json").read_bytes()), revision, base)
+        for name in ("web", "ai-gateway")
+    )
+    created = datetime.fromtimestamp(
+        int(subprocess.check_output(["git", "show", "-s", "--format=%ct", "HEAD"])), UTC
+    )
+    path = Path("web-release.json")
+    path.write_text(
+        json.dumps(web_manifest(web, created), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    updated = offline.load_release(path)
+    Path("web-archive.json").write_text(
+        json.dumps(build_archive(updated, web), indent=2) + "\n", encoding="utf-8"
+    )
+    candidate_map = {
+        "status": "candidate",
+        "base_manifest_sha256": updated.raw_sha256,
+        "unchanged_sources": {
+            i.service: i.source for i in updated.images if i.service != "ai-gateway"
+        },
+        "gateway": build_archive(updated, gateway),
+    }
+    Path("company-ai-resident.yml").write_text(
+        resident_overlay(candidate_map["gateway"]), encoding="utf-8", newline="\n"
     )
     Path("candidate-map.json").write_text(
         json.dumps(candidate_map, ensure_ascii=False, sort_keys=True, indent=2) + "\n",

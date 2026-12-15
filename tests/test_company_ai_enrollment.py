@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import stat
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,7 @@ def test_d140_web_is_the_only_delta_against_the_d139_trial_base():
     root = Path(__file__).resolve().parents[1]
     path = root / "deploy/releases/uat-2026-12-14-web-ai-suggestions.json"
     updated = smartscan_offline_images.load_release(path)
+    assert ci_company_ai_candidate.resident_base() == updated
     assert updated.raw_sha256 == "74d07422902951c3f227ab149927064a534303b61a500bed3c56d6d3356e13c9"
     baseline = ci_company_ai_candidate.trial_base()
     assert json.loads(path.read_bytes())["base_release_manifest_sha256"] == baseline.raw_sha256
@@ -41,6 +43,49 @@ def test_d140_web_is_the_only_delta_against_the_d139_trial_base():
     assert all("ports" not in service for service in services.values())
     assert services["ai-gateway"]["image"] == "smartscan-uat-ai-gateway:sha256-3b3a2617c8ce"
     assert all("image" not in services[key] for key in ("api", "worker-ai"))
+
+
+def test_resident_overlay_rejects_rebinding_and_scopes_retry():
+    tag = "smartscan-uat-ai-gateway:sha256-" + "a" * 12
+    source = "ghcr.io/j4meshub/smartscan-ai-gateway@sha256:" + "a" * 64
+    gateway = {"source": source, "local_tag": tag}
+    rendered = yaml.safe_load(ci_company_ai_candidate.resident_overlay(gateway))["services"]
+    assert rendered["worker-ai"]["restart"] == "on-failure:3"
+    assert rendered["worker-ai"]["environment"]["SMARTSCAN_JOB_RETRY_BASE_SECONDS"] == "61"
+    assert rendered["ai-gateway"]["image"] == tag
+    assert rendered["ai-gateway"]["environment"]["SMARTSCAN_COMPANY_UAT_RPM"] == "12"
+    assert "SMARTSCAN_COMPANY_UAT_RPM" not in rendered["api"]["environment"]
+    assert "SMARTSCAN_JOB_RETRY_BASE_SECONDS" not in rendered["api"]["environment"]
+    for change in (
+        {"source": "a" * 64},
+        {"source": source.replace("gateway", "other")},
+        {"local_tag": tag + "\n  injected: true"},
+    ):
+        with pytest.raises(ValueError):
+            ci_company_ai_candidate.resident_overlay({**gateway, **change})
+
+
+def test_web_delta_and_resident_overlay_are_separate_candidates(tmp_path):
+    ci = ci_company_ai_candidate
+    base = ci.resident_base()
+    rev = "f" * 40
+    entry = ci.build_entry(
+        service="web",
+        image="ghcr.io/j4meshub/smartscan-web",
+        digest="sha256:" + "a" * 64,
+        source_commit=rev,
+        sbom_artifact="container-evidence-web",
+    )
+    web = ci.next_image("web", entry, rev, base)
+    path = tmp_path / "web-release.json"
+    path.write_bytes(json.dumps(ci.web_manifest(web, datetime(2026, 12, 15, tzinfo=UTC))).encode())
+    updated = smartscan_offline_images.load_release(path)
+    assert updated.base_release_manifest_sha256 == base.raw_sha256
+    assert set(updated.images) - set(base.images) == {web}
+    with pytest.raises(ValueError):
+        ci.next_image("web", entry, "1" * 40, base)
+    with pytest.raises(ValueError):
+        ci.next_image("api", entry, rev, base)
 
 
 def test_accepted_trial_matches_pinned_base_and_profile():
