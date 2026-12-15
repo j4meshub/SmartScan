@@ -51,11 +51,12 @@ groups:
           summary: "SmartScan 存在过期 Worker 租约"
 
       - alert: SmartScanWorkerCountLow
-        expr: smartscan_workers{state="active"} < 2
+        # 旧 API 尚无分角色指标时保留原检查。常驻 AI 的共享 UAT 另按当前容器逐个巡检。
+        expr: (smartscan_active_workers_by_role{role="cpu"} or ignoring(role, state) smartscan_workers{state="active"}) < 2
         for: 2m
         labels: {severity: critical}
         annotations:
-          summary: "SmartScan 活跃 Worker 少于 staging 基线"
+          summary: "SmartScan 活跃 CPU Worker 少于 staging 基线，旧 API 仅统计总数"
 
       - alert: SmartScanStorageProtectionActive
         expr: smartscan_storage_protection_active == 1

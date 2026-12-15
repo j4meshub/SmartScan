@@ -275,6 +275,25 @@ def test_queue_high_water_and_per_user_processing_fairness(tmp_path: Path) -> No
         assert claim_next_job(db, worker_id="worker-c", settings=settings) is None
 
 
+def test_ai_heartbeat_cannot_replace_a_cpu_worker(tmp_path: Path) -> None:
+    now = datetime.now(UTC)
+    with isolated_session(tmp_path) as db:
+        for worker, age in (("cpu-one:1", 1), ("cpu-two:1", 60), ("ai:host:1", 1)):
+            record_worker_heartbeat(
+                db, worker_id=worker, busy_job_id=None, now=now - timedelta(seconds=age)
+            )
+        lines = ops_metrics._database_snapshot(db, Settings(worker_stale_seconds=45), now)
+        assert 'smartscan_workers{state="active"} 2' in lines
+        assert 'smartscan_active_workers_by_role{role="cpu"} 1' in lines
+        assert 'smartscan_active_workers_by_role{role="ai"} 1' in lines
+        assert not any("cpu-one" in line or "ai:host" in line for line in lines)
+    config = yaml.safe_load(Path("deploy/monitoring/alerts.yml").read_text(encoding="utf-8"))
+    rules = [r for g in config["groups"] for r in g["rules"]]
+    expr = next(r["expr"] for r in rules if r.get("alert") == "SmartScanWorkerCountLow")
+    assert expr.startswith('(smartscan_active_workers_by_role{role="cpu"} or ignoring(role, state)')
+    assert expr.endswith('smartscan_workers{state="active"}) < 2')
+
+
 def test_worker_heartbeat_updates_busy_state_without_resetting_start(tmp_path: Path) -> None:
     now = datetime.now(UTC)
     with isolated_session(tmp_path) as db:

@@ -1,5 +1,23 @@
 # 公司 AI 受控 UAT 联调
 
+## AI-UAT-003 待接受的同源候选
+
+[PR #160](https://github.com/j4meshub/SmartScan/pull/160) 合并提交 `cb3451e1b4338b26524bc7a5f097c417232735d0` 的[镜像供应链](https://github.com/j4meshub/SmartScan/actions/runs/49494771087)和[离线候选核验](https://github.com/j4meshub/SmartScan/actions/runs/49496256440)通过。仅供审核，未接受、未部署。后续提交生成的制品不得自动替换。
+
+| 服务 | 固定源摘要 | 归档字节 | 归档 SHA-256 |
+|---|---|---:|---|
+| Web | `sha256:c7976cf1a19ed0837ec276842f68d98769c2de85e0c4def6641a88313dcc6063` | 32491520 | `cd6b4f7a651de9bc757af15eee082594e1b0042705696b8b8648d04f3e9d0843` |
+| 公司 AI 网关 | `sha256:c5dfdd1d98f0f373c79f75249388c370438c891a4fcd374988f81e8e0732fad9` | 100956160 | `54e4d4bae86ca7ea356fc2fff2d50efc5d90f268e6b432be53163f5a34e11566` |
+
+核对小型审核制品的完整 ZIP 摘要、两个归档的来源提交、Web 的 D-140 基线和网关的五个未变引用。CI 验证来源证明、严格 Critical 和可修复 High/Critical、Docker 29 离线导入、H5 文件一致性及网关健康。现场仍需独立合成图验证。
+
+| 文件 | SHA-256 |
+|---|---|
+| web-release.json | `f8e84cbcd83f6ae24316b37a178f789542d5e6bc26c2524b98b8232feb585d71` |
+| web-archive.json | `e00c01e7ceaf461f8845e701a83b3f0e7347911269cde9f765314b3c89c0ac07` |
+| candidate-map.json | `d55a4d6285017c9eab2b26283dc118578a54855a45340d914f602b1149f22150` |
+| company-ai-resident.yml | `d90edbd17e97e14491273bd2c1ac64dec90b70f5e5c5025a38c979fa230bec36` |
+
 ## 长期适用的数据政策
 
 沿用[决策 D-141](DECISIONS.md#d-141-公司自建-ai-受控-uat-数据政策长期复用)。当前公司自建服务器长期保存上传图片并记录回答，有管理员权限的账号可查看，不用于训练，不支持删除已留存数据。完整请求体及提示词日志情况未证实，按可能长期保存评估。上传前应告知参与人这些限制，禁止将用户资料、凭据或敏感文档用作测试输入。取消、撤销媒体授权及删除 SmartScan 项目均无法撤回已发送内容。

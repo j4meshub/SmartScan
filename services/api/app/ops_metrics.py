@@ -147,14 +147,13 @@ def _database_snapshot(db: Session, settings: Settings, now: datetime) -> list[s
     lines.append(_sample("smartscan_expired_worker_leases", expired_leases))
 
     stale_before = now - timedelta(seconds=settings.worker_stale_seconds)
-    active_workers = int(
-        db.scalar(
-            select(func.count())
-            .select_from(WorkerHeartbeat)
-            .where(WorkerHeartbeat.heartbeat_at >= stale_before)
-        )
-        or 0
-    )
+    # 保留聚合指标，另按生产 Worker ID 前缀区分角色，避免 AI 心跳补足 CPU 数量。
+    is_ai = WorkerHeartbeat.worker_id.startswith("ai:")
+    active_workers, active_ai = db.execute(
+        select(func.count(), func.count().filter(is_ai))
+        .select_from(WorkerHeartbeat)
+        .where(WorkerHeartbeat.heartbeat_at >= stale_before)
+    ).one()
     stale_workers = int(
         db.scalar(
             select(func.count())
@@ -167,6 +166,11 @@ def _database_snapshot(db: Session, settings: Settings, now: datetime) -> list[s
     lines.extend(_help("smartscan_workers", "按存活状态统计的 Worker 数。"))
     lines.append(_sample("smartscan_workers", active_workers, state="active"))
     lines.append(_sample("smartscan_workers", stale_workers, state="stale"))
+    lines.extend(_help("smartscan_active_workers_by_role", "按角色统计新鲜心跳数。"))
+    lines.append(
+        _sample("smartscan_active_workers_by_role", active_workers - active_ai, role="cpu")
+    )
+    lines.append(_sample("smartscan_active_workers_by_role", active_ai, role="ai"))
     lines.extend(_help("smartscan_worker_heartbeat_age_seconds", "最新 Worker 心跳距今秒数。"))
     lines.append(
         _sample(

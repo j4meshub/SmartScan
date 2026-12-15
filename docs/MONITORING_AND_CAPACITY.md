@@ -1,5 +1,20 @@
 # 监控、容量配额与磁盘保护
 
+## 常驻 AI 的共享 UAT 人工巡检
+
+在可信工作区用 PowerShell 执行以下只读检查。脚本通过 SSH 标准输入运行，无需服务器安装或 sudo。它核对固定主机和部署用户，只查询本项目的容器字段、只读事务中的队列和心跳汇总、共享 HTTP 健康与内部媒体入口拒绝状态、网关健康和共享卷可用空间。不提交推理、不尝试恢复服务。
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content tools/uat_health_snapshot.py -Raw -Encoding UTF8 | ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes smartscan-server 'python3 -I -B -'
+```
+
+- 退出码 0 代表本次检查无异常。1 代表需关注。2 表示目标、八个常驻服务、资源上限或探针无法核实。连接失败等其他退出码也不能视作通过。
+- 逐一匹配当前容器与心跳，CPU 允许 45 秒，AI 因同步等待推理允许 120 秒。检查三名 Worker 的异常退出重启上限及全部服务的历史重启计数。任一累计重启需核对新旧快照，不能直接推断仍在重启。
+- CPU、AI 各自统计到期、退避及失效租约。最早到期等待超过 300 秒或租约失效时排查消费进程。熔断 `probe_due` 表示冷却结束但尚未验证恢复。只允许下一次经批准的合成页验证，不自动重放。
+- `limit_vcpu` 和 `limit_memory_mib` 为配置上限之和。共享卷低于 250 GiB 提醒，低于 200 GiB 暂停新增负载。手工快照不提供持续告警和资源峰值。
+- 新版 API 的 `smartscan_active_workers_by_role` 按统一新鲜度窗口拆分 CPU 和 AI，CPU 告警优先使用该指标。旧版 API 只能回退总量，不足以排除单个 CPU 掉线。当前共享 UAT 以逐容器巡检为准，未部署新 API 或修改共享监控。
+
 > 适用性警告：共享宿主机现场只确认到Prometheus和Grafana，未确认本机Alertmanager或Node Exporter。UAT可复用现有组件，也可使用服务器共同使用人确认的人工资源检查；两者都不得启动历史monitoring Profile、新增Alertmanager/Node Exporter、申请19081或挂载宿主机`/`、`/proc`、`/sys`。这是已接受的UAT监控能力缺口，不是任务遗漏。
 
 `OPS-003` 已为原始单机 staging 建立可观测性和失败关闭基线，当前正在改造成共享监控接入。它不把仓库夹具或 GitHub Runner 当作真实主机告警验收；真实服务器、通知接收人、值班流程、抓取路径、磁盘挂载点和负载阈值仍需人工确认。
