@@ -1,0 +1,108 @@
+{
+  "base_manifest_sha256": "f8e84cbcd83f6ae24316b37a178f789542d5e6bc26c2524b98b8232feb585d71",
+  "gateway": {
+    "archive_format": "docker-image-archive-v1",
+    "archive_name": "smartscan-ai-gateway-c5dfdd1d98f0-linux-amd64.docker.tar",
+    "archive_sha256": "54e4d4bae86ca7ea356fc2fff2d50efc5d90f268e6b432be53163f5a34e11566",
+    "archive_size": 100956160,
+    "config_digest": "sha256:fc92eb0369a7f94367aa0719fb1bd30336bafcefac2ef9f022a8d71f8156bc5b",
+    "config_user": "smartscan",
+    "image_id": "sha256:fc92eb0369a7f94367aa0719fb1bd30336bafcefac2ef9f022a8d71f8156bc5b",
+    "layers": [
+      {
+        "diff_id": "sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698",
+        "digest": "sha256:40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 29842182
+      },
+      {
+        "diff_id": "sha256:dc8af65e94dc68431087c659ec8fe872bd0554ddbfd8c82fdab7ce035d778857",
+        "digest": "sha256:30cf67d7101c07c55eef20970bc403fbde5f8600c2c4c38b4881a2da4fffb0b6",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 1290225
+      },
+      {
+        "diff_id": "sha256:e1beed03d15a898c7106b87ab2c37ddd392bd1f69b08600b6c886b5b80bc1ae6",
+        "digest": "sha256:e3e428093f5e80791498526d73a46eabf0e69575dc10897cf47aa99120e41712",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 12122319
+      },
+      {
+        "diff_id": "sha256:7283aa26293991a17d79b1cdb1da7786e3242b5caa67439cec6964ee545ff2b8",
+        "digest": "sha256:286d8c291daa64125703b22c3d009462bcae0b630eaa16ad5b934502c4917233",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 248
+      },
+      {
+        "diff_id": "sha256:404c09a3f42b3b73c0a4f020738879efbb2f902428b9828bca0124fc25a339e8",
+        "digest": "sha256:d29d23f70409a72714103ac7a57a1ecb2a39c027f2fbb736e6328850bc182d26",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 91
+      },
+      {
+        "diff_id": "sha256:d37e9aa1b8f4f05d5b7cfed2c3771e49f352d0b1183b8dbd552e29c8d70e9b16",
+        "digest": "sha256:52c1a902e443c42311eeb40099d928a2c42475bcd998109f611a9e669a5e0f6f",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 10947907
+      },
+      {
+        "diff_id": "sha256:29b456fa42428b49c6258e732cb250a3d9d18c7762ae03177341097f4fe8e071",
+        "digest": "sha256:dc7ae177d91ef9785f054d51bfc0c67b8ecb4caf3bcc3a7a07495aba66eb3821",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 918
+      },
+      {
+        "diff_id": "sha256:72cc9d14e5bfddffa43349582684165472358f008bd8e21175a850de20ea989a",
+        "digest": "sha256:6d51cf161efb0c488eaf8372bf06155299569fd267a60fc75f0fc608e7e73446",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 146327
+      },
+      {
+        "diff_id": "sha256:1e8daf9c8a4a53ca9bd26d7b4df9f3d78fc1b29f39d07624723ed8a79aadb533",
+        "digest": "sha256:dc0bbd8d14c2106efa205b42a99f2722ec195d2a27ce3948ca17ead09cda8b30",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 444
+      },
+      {
+        "diff_id": "sha256:d11a5578ec3ae45ac3879aee55530a850c9ba71d4b25b2d45553a9f3e4047b3d",
+        "digest": "sha256:24f66d6487794a7b5af7ed91c0363772febae57f8eda3e4d30fae0c8f76595b7",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 14394
+      },
+      {
+        "diff_id": "sha256:28029ae3a1688da12b339bddf7ee4362c803a1bfeaed7f31e7993f4fbf82ee9a",
+        "digest": "sha256:4cd03db1c3a19f7581a9051a61c77ba0e9f319424bb7e50e659396ed529cb5c8",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 46250421
+      },
+      {
+        "diff_id": "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 32
+      },
+      {
+        "diff_id": "sha256:d764694237e6beacaca1251030fb9e9f1107764d32813c3f35797429975c3bf9",
+        "digest": "sha256:e0312e784af13dfac0a7391fefab15af2ed43fad43a9db97e98860d89daf6ce3",
+        "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+        "size": 310948
+      }
+    ],
+    "local_tag": "smartscan-uat-ai-gateway:sha256-c5dfdd1d98f0",
+    "platform_manifest": "sha256:5c49ec05a3ba9963cf6b4c95b936d36050f7f7cf4471d2c0210154338b77546a",
+    "revision": "cb3451e1b4338b26524bc7a5f097c417232735d0",
+    "service": "ai-gateway",
+    "source": "ghcr.io/j4meshub/smartscan-ai-gateway@sha256:c5dfdd1d98f0f373c79f75249388c370438c891a4fcd374988f81e8e0732fad9",
+    "source_object_media_type": "application/vnd.oci.image.index.v1+json",
+    "source_object_size": 857,
+    "version": "sha-cb3451e1b4338b26524bc7a5f097c417232735d0"
+  },
+  "status": "candidate",
+  "unchanged_sources": {
+    "api": "ghcr.io/j4meshub/smartscan-api@sha256:80aea0a272791ea44d76895dbd825d091620e0f43ad76c32f32fb6ba97c646d0",
+    "ops": "ghcr.io/j4meshub/smartscan-ops@sha256:be6c50fbdbc9404a9d9589a53799dbc6084470a63f2306ec6bee5736adf94cae",
+    "postgres": "ghcr.io/j4meshub/smartscan-postgres@sha256:94758173bbe1975014751a2e2855a22e0e554e8df996e4d6303bcf386cdae6d0",
+    "web": "ghcr.io/j4meshub/smartscan-web@sha256:c7976cf1a19ed0837ec276842f68d98769c2de85e0c4def6641a88313dcc6063",
+    "worker": "ghcr.io/j4meshub/smartscan-worker@sha256:9957b27924b0eb7ba6819c917a7b32ee2869a8b0bd560f2199f03e3232f3a742"
+  }
+}

@@ -1,8 +1,8 @@
 # 公司 AI 受控 UAT 联调
 
-## AI-UAT-003 待接受的同源候选
+## AI-UAT-003A 已接受的同源制品
 
-[PR #160](https://github.com/j4meshub/SmartScan/pull/160) 合并提交 `cb3451e1b4338b26524bc7a5f097c417232735d0` 的[镜像供应链](https://github.com/j4meshub/SmartScan/actions/runs/49494771087)和[离线候选核验](https://github.com/j4meshub/SmartScan/actions/runs/49496256440)通过。仅供审核，未接受、未部署。后续提交生成的制品不得自动替换。
+[PR #160](https://github.com/j4meshub/SmartScan/pull/160) 合并提交 `cb3451e1b4338b26524bc7a5f097c417232735d0` 的[镜像供应链](https://github.com/j4meshub/SmartScan/actions/runs/49494771087)和[离线候选核验](https://github.com/j4meshub/SmartScan/actions/runs/49496256440)通过。D-144 仅接受下列制品用于受控 UAT。后续提交生成的制品不得自动替换。接受、现场激活和真实推理成功分别记录。
 
 | 服务 | 固定源摘要 | 归档字节 | 归档 SHA-256 |
 |---|---|---:|---|
