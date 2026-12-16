@@ -395,7 +395,9 @@ def test_internal_zero_cost_is_rate_limited_and_audited(session_factory):
 
 
 def resident_definition(**changes):
-    template = Path(__file__).parents[1] / "deploy/compose/company-ai-provider.json.template"
+    template = (
+        Path(__file__).parents[1] / "deploy/compose/company-ai-resident-provider.json.template"
+    )
     payload = json.loads(template.read_bytes())
     payload.update(base_url="https://example.invalid/v1", model="Citie-m8p")
     payload.update(changes)

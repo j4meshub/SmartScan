@@ -23,6 +23,7 @@ from services.api.app.models import (
     User,
 )
 from services.worker.app.main import process
+from tools.synthetic_book_spread import synthetic_spread
 
 
 def register(client: TestClient, prefix: str) -> tuple[dict[str, str], str]:
@@ -134,6 +135,24 @@ def process_project_jobs(project_id: str) -> None:
                 completed.error_code,
                 completed.error,
             )
+
+
+def test_ai_uat_png_creates_two_pages_from_one_upload() -> None:
+    payload = synthetic_spread()
+    with TestClient(main.app) as client:
+        headers, _ = register(client, "book_uat")
+        project_id = create_book_project(client, headers)
+        response = client.post(
+            f"/v1/projects/{project_id}/pages",
+            files={"file": ("book.png", payload, "image/png")},
+            headers=headers,
+        )
+        assert response.status_code == 202
+        process_project_jobs(project_id)
+        pages = client.get(f"/v1/projects/{project_id}/pages", headers=headers).json()
+        assert [page["book_side"] for page in pages] == ["left", "right"]
+        assert all(page["book_split_status"] == "split" for page in pages)
+        assert len({page["id"] for page in pages}) == 2
 
 
 def test_spread_creates_two_logical_pages_in_explicit_reading_order() -> None:

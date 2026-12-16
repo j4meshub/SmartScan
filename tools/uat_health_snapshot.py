@@ -23,6 +23,7 @@ definition = registry.get("company-uat-trial").definition
 print(int(
     registry.enabled_count == registry.ready_count == 1
     and definition.enabled and definition.model == "Citie-m8p"
+    and definition.capabilities == {"image_classification", "document_understanding", "ocr"}
     and definition.requests_per_minute == 12 and definition.concurrency_limit == 1
     and definition.max_retries == 0
     and definition.max_cost_per_request_microusd == definition.daily_cost_limit_microusd == 0

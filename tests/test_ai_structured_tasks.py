@@ -464,6 +464,47 @@ def test_gateway_returns_stable_errors_for_invalid_or_disabled_plan(
     assert bad_result.json()["detail"] == "result_validation_envelope_invalid"
 
 
+def test_company_resident_plans_cover_actual_h5_book_and_complex_ocr_tasks() -> None:
+    from services.api.app.ai_business import requested_tasks_for
+    from services.api.app.models import ScanProject
+
+    folder = AI_GATEWAY_ROOT.parents[1] / "deploy/compose"
+    trial = json.loads((folder / "company-ai-provider.json.template").read_bytes())
+    resident = json.loads((folder / "company-ai-resident-provider.json.template").read_bytes())
+    assert resident == {**trial, "capabilities": [*trial["capabilities"], "ocr"]}
+
+    def adapter(config):
+        settings = dict(config, base_url="https://example.invalid/v1", model="Citie-m8p")
+        registry = providers.load_provider_registry(
+            {
+                "SMARTSCAN_AI_PROVIDERS": json.dumps([settings]),
+                "SMARTSCAN_COMPANY_UAT_RPM": "12",
+                "COMPANY_VISION_API_KEY": "synthetic-test-only",
+            }
+        )
+        return registry.get("company-uat-trial")
+
+    old, updated = adapter(trial), adapter(resident)
+    assert updated.definition.requests_per_minute == 12
+    book = ScanProject(mode="book")
+    requested = requested_tasks_for(book, "recommended")
+    assert requested == (
+        "classify_page",
+        "detect_orientation",
+        "extract_title",
+        "extract_page_number",
+    )
+    assert requested_tasks_for(book, "complex_ocr") == ("ocr_formula",)
+    for kind in (*requested, "ocr_formula"):
+        task = tasks.validate_task(task_payload(kind, parameters_for(kind)))
+        if kind in ("extract_page_number", "ocr_formula"):
+            with pytest.raises(tasks.StructuredTaskError, match="provider_capability_missing"):
+                tasks.build_provider_request_plan(old, task)
+        plan = tasks.build_provider_request_plan(updated, task)
+        assert plan.required_capability == tasks.TASK_CAPABILITIES[task.task_type]
+        assert plan.endpoint_path == "/chat/completions"
+
+
 def test_openai_plan_embeds_strict_json_schema_not_free_text_format() -> None:
     task = tasks.validate_task(task_payload("extract_page_number"))
     plan = tasks.build_provider_request_plan(provider_adapter("openai_responses"), task)
