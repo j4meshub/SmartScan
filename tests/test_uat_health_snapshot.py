@@ -48,6 +48,13 @@ def test_expired_leases_backlog_and_probe_due_are_not_healthy():
         check.summarize(db, HOSTS, 300 * check.GIB)
 
 
+def test_heartbeat_uses_observation_time_and_still_flags_future_values():
+    assert "clock_timestamp()-max(heartbeat_at)" in check.QUERY
+    db = evidence()
+    db["heartbeat"]["ai:worker3"] = -1
+    assert check.summarize(db, HOSTS, 260 * check.GIB)["issues"] == ["worker-ai_heartbeat"]
+
+
 def test_only_expected_running_services(monkeypatch):
     rows = [f"{name} {i:012x}" for i, name in enumerate(check.SERVICES)]
     for group in [rows[:-1], rows + [rows[0]], rows + ["unexpected aaaaaaaaaaaa"]]:

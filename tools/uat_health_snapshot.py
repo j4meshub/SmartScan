@@ -49,7 +49,8 @@ WITH q AS (
  SELECT split_part(worker_id,':',1)='ai' AS ai,
  CASE WHEN worker_id LIKE 'ai:%' THEN split_part(worker_id,':',2)
       ELSE split_part(worker_id,':',1) END AS host,
- floor(extract(epoch FROM (now()-max(heartbeat_at)))) AS age
+ -- 只读事务开始后仍可能提交心跳。按聚合读取时刻计时，保留真正的未来时间告警。
+ floor(extract(epoch FROM (clock_timestamp()-max(heartbeat_at)))) AS age
  FROM worker_heartbeats
  WHERE heartbeat_at>=now()-interval '120 seconds'
  GROUP BY 1,2
