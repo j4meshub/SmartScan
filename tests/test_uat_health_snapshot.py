@@ -48,6 +48,13 @@ def test_expired_leases_backlog_and_probe_due_are_not_healthy():
         check.summarize(db, HOSTS, 300 * check.GIB)
 
 
+def test_heartbeat_uses_observation_time_and_still_flags_future_values():
+    assert "clock_timestamp()-max(heartbeat_at)" in check.QUERY
+    db = evidence()
+    db["heartbeat"]["ai:worker3"] = -1
+    assert check.summarize(db, HOSTS, 260 * check.GIB)["issues"] == ["worker-ai_heartbeat"]
+
+
 def test_only_expected_running_services(monkeypatch):
     rows = [f"{name} {i:012x}" for i, name in enumerate(check.SERVICES)]
     for group in [rows[:-1], rows + [rows[0]], rows + ["unexpected aaaaaaaaaaaa"]]:
@@ -56,7 +63,16 @@ def test_only_expected_running_services(monkeypatch):
             check.running()
 
 
-def test_read_only_contract(monkeypatch):
+@pytest.mark.parametrize(
+    ("gateway", "worker", "issues"),
+    [
+        ("1", "1", []),
+        ("0", "1", ["gateway_policy"]),
+        ("1", "0", ["worker_retry_policy"]),
+        ("invalid", "1", None),
+    ],
+)
+def test_read_only_contract(monkeypatch, gateway, worker, issues):
     calls = []
 
     def fake_docker(*args):
@@ -68,6 +84,12 @@ def test_read_only_contract(monkeypatch):
             return f"worker{idx + 1} true false 0 1000000000 268435456 64 healthy on-failure:3"
         if args[2] == "psql":
             return json.dumps(evidence())
+        if args[-1] == check.GATEWAY_POLICY:
+            assert int(args[1], 16) == check.SERVICES.index("ai-gateway")
+            return gateway
+        if args[-1] == check.WORKER_POLICY:
+            assert int(args[1], 16) == check.SERVICES.index("worker-ai")
+            return worker
         return "1"
 
     monkeypatch.setattr(check, "docker", fake_docker)
@@ -93,10 +115,19 @@ def test_read_only_contract(monkeypatch):
             pass
 
     monkeypatch.setattr(check.http.client, "HTTPConnection", Health)
+    if issues is None:
+        with pytest.raises(ValueError):
+            check.snapshot()
+        return
     report = check.snapshot()
-    assert not report["issues"] and report["limit_vcpu"] == 8
+    assert report["issues"] == issues and report["limit_vcpu"] == 8
     assert {args[0] for args in calls} == {"ps", "container", "exec"}
-    assert [args[2] for args in calls if args[0] == "exec"] == ["psql", "python"]
+    assert [args[2] for args in calls if args[0] == "exec"] == [
+        "psql",
+        "python",
+        "python",
+        "python",
+    ]
     assert "BEGIN READ ONLY;" in check.QUERY and "COMMIT;" in check.QUERY
     assert ".Config.Env" not in str(calls) and "chat/completions" not in str(calls)
     assert "worker1" not in json.dumps(report)

@@ -16,6 +16,20 @@ SERVICES = (*ROLES, "api", "postgres", "ai-gateway", "nginx", "loopback-proxy")
 PROJECT = "smartscan-uat"
 GIB = 1024**3
 
+# 只让容器内部生产加载器判断策略，不把供应商配置或环境变量带回巡检进程。
+GATEWAY_POLICY = """from app.providers import load_provider_registry
+registry = load_provider_registry()
+definition = registry.get("company-uat-trial").definition
+print(int(
+    registry.enabled_count == registry.ready_count == 1
+    and definition.enabled and definition.model == "Citie-m8p"
+    and definition.requests_per_minute == 12 and definition.concurrency_limit == 1
+    and definition.max_retries == 0
+    and definition.max_cost_per_request_microusd == definition.daily_cost_limit_microusd == 0
+))"""
+WORKER_POLICY = """import os
+print(int(os.getenv("SMARTSCAN_JOB_RETRY_BASE_SECONDS") == "61"))"""
+
 # 已在退避期的任务与到期未领取的积压分开统计。熔断到期后由下一次请求探测。
 QUERY = """
 BEGIN READ ONLY;
@@ -35,7 +49,8 @@ WITH q AS (
  SELECT split_part(worker_id,':',1)='ai' AS ai,
  CASE WHEN worker_id LIKE 'ai:%' THEN split_part(worker_id,':',2)
       ELSE split_part(worker_id,':',1) END AS host,
- floor(extract(epoch FROM (now()-max(heartbeat_at)))) AS age
+ -- 只读事务开始后仍可能提交心跳。按聚合读取时刻计时，保留真正的未来时间告警。
+ floor(extract(epoch FROM (clock_timestamp()-max(heartbeat_at)))) AS age
  FROM worker_heartbeats
  WHERE heartbeat_at>=now()-interval '120 seconds'
  GROUP BY 1,2
@@ -188,6 +203,15 @@ h=json.load(urllib.request.build_opener(urllib.request.ProxyHandler({})).open('h
 print(int(h['execution_mode']=='provider' and h['status']=='ok' and h['enabled_count']==h['ready_count']==1))"""
     if docker("exec", services["api"], "python", "-B", "-c", probe) != "1":
         report["issues"].append("gateway")
+    for service, program, issue in (
+        ("ai-gateway", GATEWAY_POLICY, "gateway_policy"),
+        ("worker-ai", WORKER_POLICY, "worker_retry_policy"),
+    ):
+        result = docker("exec", services[service], "python", "-B", "-c", program)
+        if result not in ("0", "1"):
+            raise ValueError
+        if result == "0":
+            report["issues"].append(issue)
     if running() != services:
         raise ValueError
     for name, count in restarts.items():
