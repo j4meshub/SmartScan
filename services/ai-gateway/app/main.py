@@ -367,7 +367,7 @@ def create_app() -> FastAPI:
                 network_result.evidence.request_body_bytes,
                 network_result.evidence.response_body_bytes,
                 pending.charged_cost_microusd,
-                reason=output_rejection_code(exc),
+                reason=output_rejection_code(exc, task_type=task.task_type),
             )
             # 已收到完整 HTTP 响应。重复发送同一页面不能修复结果契约。
             raise HTTPException(status_code=422, detail="provider_output_rejected") from None

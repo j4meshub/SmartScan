@@ -349,6 +349,64 @@ def test_provider_plans_are_deterministic_and_not_network_ready(
     assert TASK_ID in json.dumps(plan.request_body)
 
 
+@pytest.mark.parametrize(
+    ("status", "number", "label", "style"),
+    [
+        ("detected", 12, "12", "arabic"),
+        ("detected", 13, "XIII", "roman"),
+        ("not_detected", None, None, None),
+        ("ambiguous", None, None, None),
+    ],
+)
+def test_page_number_chat_plan_and_wire(status, number, label, style):
+    task = tasks.validate_task(task_payload("extract_page_number"))
+    adapter = provider_adapter("openai_chat")
+    plan = tasks.build_provider_request_plan(adapter, task)
+    instructions = plan.request_body["messages"][0]["content"][0]["text"]
+    schema = plan.request_body["response_format"]["json_schema"]["schema"]
+    assert set(schema["required"]) == set(schema["properties"])
+    assert len(schema["required"]) == 8 and not schema["additionalProperties"]
+    assert all(k in instructions for k in schema["required"])
+    assert not any("default" in v for v in schema["properties"].values())
+    assert all(term in instructions for term in [TASK_ID, "not_detected", "ambiguous", "JSON null"])
+    good = result_payload("extract_page_number") | {
+        "status": status,
+        "normalized_number": number,
+        "raw_label": label,
+        "style": style,
+    }
+    wire = json.dumps(
+        {
+            "choices": [
+                {
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": json.dumps(good)},
+                }
+            ]
+        }
+    ).encode()
+    result, disposition = tasks.validate_wire_result(task, adapter.definition.api_style, wire)
+    assert result.normalized_number == number and result.raw_label == label
+    if status != "detected":
+        assert disposition == tasks.ResultDisposition.REVIEW
+
+
+def test_page_diagnostics_are_fixed_and_do_not_expose_model_values():
+    task = tasks.validate_task(task_payload("extract_page_number"))
+    good = result_payload("extract_page_number")
+    for payload, reason in [
+        (good | {"private-data": "never-print-this"}, "provider_page_extra"),
+        ({k: v for k, v in good.items() if k != "status"}, "provider_page_missing"),
+        (good | {"style": "never-print-this"}, "provider_page_value"),
+        (good | {"status": "not_detected"}, "provider_page_inconsistent"),
+    ]:
+        with pytest.raises(ValidationError) as exc:
+            tasks.validate_result(task, payload)
+        assert tasks.output_rejection_code(exc.value, task_type=task.task_type) == reason
+    with pytest.raises(tasks.StructuredTaskError, match="provider_result_task_mismatch"):
+        tasks.validate_result(task, good | {"task_id": PAGE_ID})
+
+
 def test_orientation_chat_plan_and_sanitized_rejections():
     task = tasks.validate_task(task_payload("detect_orientation"))
     adapter = provider_adapter("openai_chat")

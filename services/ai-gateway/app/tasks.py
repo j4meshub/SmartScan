@@ -630,9 +630,19 @@ def build_result_evidence(
     )
 
 
-def output_rejection_code(error: Exception) -> str:
+def output_rejection_code(error: Exception, *, task_type: TaskType | None = None) -> str:
     """只保存固定分类，禁止把模型回答、字段名或校验异常文本写入运行记录。"""
     if isinstance(error, ValidationError):
+        if task_type == TaskType.EXTRACT_PAGE_NUMBER:
+            # 仅返回固定分类。不要记录模型给出的未知字段名、原始值或异常消息。
+            types = {e["type"] for e in error.errors(include_input=False, include_context=False)}
+            if "extra_forbidden" in types:
+                return "provider_page_extra"
+            if "missing" in types:
+                return "provider_page_missing"
+            if "value_error" in types:
+                return "provider_page_inconsistent"
+            return "provider_page_value"
         return "provider_output_schema"
     if isinstance(error, StructuredTaskError):
         return {
@@ -718,7 +728,25 @@ def build_provider_request_plan(
         }
     elif definition.api_style.value == "openai_chat":
         endpoint_path = "/chat/completions"
-        if isinstance(task, DetectOrientationTask):
+        if isinstance(task, ExtractPageNumberTask):
+            # 公司代理可能仅转发文本。完整列出字段和空值规则，避免把年份当作页码。
+            result_schema["required"] = list(result_schema["properties"])
+            for field in result_schema["properties"].values():
+                field.pop("default", None)
+            instructions += (
+                " Return only one flat JSON object with exactly these eight keys, no markdown,"
+                ' explanations or extra keys. Use schema_version "1.0", task_type'
+                f' "extract_page_number", task_id "{task.task_id}".'
+                " confidence is a number from 0 to 1. Read only a clearly printed page label"
+                " in the header or footer. Ignore years, titles and other body numbers."
+                " Do not infer a number from nearby_numbers. If legible, set status to"
+                ' "detected", normalized_number to an integer from 1 to 100000, raw_label to'
+                " the printed label as a string (at most 24 characters), and style to a single"
+                ' allowed lowercase value ("arabic" or "roman"). If absent use status'
+                ' "not_detected". If uncertain use "ambiguous". In either case set'
+                " normalized_number, raw_label and style to JSON null."
+            )
+        elif isinstance(task, DetectOrientationTask):
             # 代理可能只转发消息正文，明确区分输入角度与结果字段。
             result_schema["required"] = list(result_schema["properties"])
             instructions += (
