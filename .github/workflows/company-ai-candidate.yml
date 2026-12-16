@@ -2,6 +2,11 @@ name: 公司 AI 网关离线候选核验
 on:
   workflow_dispatch:
     inputs:
+      gateway_only:
+        description: 仅生成公司网关候选，固定沿用已接受的 D-144 Web
+        required: true
+        type: boolean
+        default: true
       run_id:
         description: 同一主线提交的成功容器镜像供应链运行 ID
         required: true
@@ -22,21 +27,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.run_id }}
+          GATEWAY_ONLY: ${{ inputs.gateway_only }}
         run: |
           set -euo pipefail
           [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" |
             jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .conclusion == "success" and .path == ".github/workflows/container-publish.yml"'
           gh run download "$SOURCE_RUN" --name container-publish-ai-gateway --dir source
-          gh run download "$SOURCE_RUN" --name container-publish-web --dir source
+          if [[ "$GATEWAY_ONLY" == false ]]; then
+            gh run download "$SOURCE_RUN" --name container-publish-web --dir source
+          fi
           python -m tools.ci_company_ai_candidate
           ref=$(jq -r .gateway.source candidate-map.json)
           gh attestation verify "oci://$ref" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/container-publish.yml"
           short_path=$(jq -r .gateway.archive_name candidate-map.json)
           echo "ARCHIVE=.smartscan-offline-transfer/images/company-ai-candidate/$short_path" >> "$GITHUB_ENV"
-          gh attestation verify "oci://$(jq -er .source web-archive.json)" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/container-publish.yml"
-          echo "WEB_ARCHIVE=.smartscan-offline-transfer/images/company-ai-candidate/$(jq -er .archive_name web-archive.json)" >> "$GITHUB_ENV"
+          if [[ "$GATEWAY_ONLY" == false ]]; then
+            gh attestation verify "oci://$(jq -er .source web-archive.json)" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/container-publish.yml"
+            echo "WEB_ARCHIVE=.smartscan-offline-transfer/images/company-ai-candidate/$(jq -er .archive_name web-archive.json)" >> "$GITHUB_ENV"
+          fi
       - name: 扫描 Web 全部 Critical
+        if: inputs.gateway_only == false
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           input: ${{ env.WEB_ARCHIVE }}
@@ -46,6 +57,7 @@ jobs:
           severity: CRITICAL
           vuln-type: os,library
       - name: 扫描 Web 可修复 High 和 Critical
+        if: inputs.gateway_only == false
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           input: ${{ env.WEB_ARCHIVE }}
@@ -84,8 +96,10 @@ jobs:
         run: |
           set -euo pipefail
           docker load -i "$ARCHIVE"
-          docker load -i "$WEB_ARCHIVE"
-          docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/cat "$(jq -er .local_tag web-archive.json)" /var/www/h5/app.js | cmp - apps/h5/app.js
+          if [[ -n "${WEB_ARCHIVE:-}" ]]; then
+            docker load -i "$WEB_ARCHIVE"
+            docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/cat "$(jq -er .local_tag web-archive.json)" /var/www/h5/app.js | cmp - apps/h5/app.js
+          fi
           tag=$(jq -r .gateway.local_tag candidate-map.json)
           docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:size=16m --cpus 1 --memory 1g --pids-limit 128 -i --entrypoint python "$tag" -c '
           import json, os, sys
@@ -98,9 +112,10 @@ jobs:
           p.update(model="Citie-m8p")
           registry = load_provider_registry({"SMARTSCAN_AI_PROVIDERS": json.dumps([p]), "SMARTSCAN_COMPANY_UAT_RPM": "12"})
           assert registry.get("company-uat-trial").definition.requests_per_minute == 12
+          assert "ocr" in registry.get("company-uat-trial").definition.capabilities
           assert (os.getuid(), os.getgid()) == (10001, 10001)
           print("uid=10001 gid=10001 zero_cost_trial=passed")
-          ' < deploy/compose/company-ai-provider.json.template
+          ' < deploy/compose/company-ai-resident-provider.json.template
       - name: 验证离线归档的默认启动和健康
         run: bash tools/ci_company_ai_startup.sh smoke "$(jq -er .gateway.local_tag candidate-map.json)"
       - name: 记录待接受制品摘要

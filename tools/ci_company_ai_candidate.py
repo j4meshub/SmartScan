@@ -1,4 +1,4 @@
-"""为同一主线提交创建独立 Web 增量及公司网关联调候选，不替换活动清单。"""
+"""默认仅更新公司网关候选，保留显式的 Web 联合候选模式。"""
 
 import hashlib
 import json
@@ -67,6 +67,21 @@ def resident_overlay(gateway: dict) -> str:
     return template.replace(old, tag)
 
 
+def active_web_evidence() -> tuple[bytes, bytes]:
+    """只复用 D-144 接受的 Web 原始证据，避免网关更新替换基础发布。"""
+    directory = offline.ROOT / "deploy/releases"
+    manifest = (directory / "uat-2026-12-15-web-ai-c7976cf1a19e.json").read_bytes()
+    record = (directory / "company-ai-resident-web-archive.json").read_bytes()
+    if (
+        hashlib.sha256(manifest).hexdigest()
+        != "f8e84cbcd83f6ae24316b37a178f789542d5e6bc26c2524b98b8232feb585d71"
+        or hashlib.sha256(record).hexdigest()
+        != "e00c01e7ceaf461f8845e701a83b3f0e7347911269cde9f765314b3c89c0ac07"
+    ):
+        raise ValueError("D-144 Web 基线证据不符")
+    return manifest, record
+
+
 def next_image(
     service: str, entry: dict, revision: str, base: offline.ReleaseSpec
 ) -> offline.ImageSpec:
@@ -129,28 +144,37 @@ def build_archive(base: offline.ReleaseSpec, candidate: offline.ImageSpec) -> di
     return record
 
 
-if __name__ == "__main__":
+def main() -> None:
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("仅在 CI 中生成待验收归档")
     revision = os.environ["GITHUB_SHA"]
     base = resident_base()
-    web, gateway = (
-        next_image(name, json.loads(Path(f"source/{name}.json").read_bytes()), revision, base)
-        for name in ("web", "ai-gateway")
-    )
-    created = datetime.fromtimestamp(
-        int(subprocess.check_output(["git", "show", "-s", "--format=%ct", "HEAD"])), UTC
-    )
     path = Path("web-release.json")
-    path.write_text(
-        json.dumps(web_manifest(web, created), ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
+    mode = os.environ.get("GATEWAY_ONLY", "true")
+    if mode == "true":
+        manifest, record = active_web_evidence()
+        path.write_bytes(manifest)
+        Path("web-archive.json").write_bytes(record)
+    elif mode == "false":
+        web = next_image("web", json.loads(Path("source/web.json").read_bytes()), revision, base)
+        created = datetime.fromtimestamp(
+            int(subprocess.check_output(["git", "show", "-s", "--format=%ct", "HEAD"])), UTC
+        )
+        path.write_text(
+            json.dumps(web_manifest(web, created), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+    else:
+        raise ValueError("公司网关交付范围无效")
     updated = offline.load_release(path)
-    Path("web-archive.json").write_text(
-        json.dumps(build_archive(updated, web), indent=2) + "\n", encoding="utf-8"
+    gateway = next_image(
+        "ai-gateway", json.loads(Path("source/ai-gateway.json").read_bytes()), revision, updated
     )
+    if mode == "false":
+        Path("web-archive.json").write_text(
+            json.dumps(build_archive(updated, web), indent=2) + "\n", encoding="utf-8"
+        )
     candidate_map = {
         "status": "candidate",
         "base_manifest_sha256": updated.raw_sha256,
@@ -167,3 +191,7 @@ if __name__ == "__main__":
         encoding="utf-8",
         newline="\n",
     )
+
+
+if __name__ == "__main__":
+    main()

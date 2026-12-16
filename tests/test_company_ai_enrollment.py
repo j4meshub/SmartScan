@@ -88,6 +88,46 @@ def test_web_delta_and_resident_overlay_are_separate_candidates(tmp_path):
         ci.next_image("api", entry, rev, base)
 
 
+def test_gateway_only_does_not_rebuild_web(tmp_path, monkeypatch):
+    ci = ci_company_ai_candidate
+    manifest, web_record = ci.active_web_evidence()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_SHA", "f" * 40)
+    monkeypatch.setenv("GATEWAY_ONLY", "true")
+    Path("source").mkdir()
+    entry = ci.build_entry(
+        service="ai-gateway",
+        image="ghcr.io/j4meshub/smartscan-ai-gateway",
+        digest="sha256:" + "b" * 64,
+        source_commit="f" * 40,
+        sbom_artifact="container-evidence-ai-gateway",
+    )
+    Path("source/ai-gateway.json").write_text(json.dumps(entry), encoding="utf-8")
+    builds = []
+
+    def build(base, image):
+        builds.append((base.raw_sha256, image.service))
+        return {"source": image.source, "local_tag": image.local_tag}
+
+    monkeypatch.setattr(ci, "build_archive", build)
+    ci.main()
+    assert Path("web-release.json").read_bytes() == manifest
+    assert Path("web-archive.json").read_bytes() == web_record
+    mapping = json.loads(Path("candidate-map.json").read_bytes())
+    assert mapping["status"] == "candidate"
+    assert builds == [(hashlib.sha256(manifest).hexdigest(), "ai-gateway")]
+    assert mapping["base_manifest_sha256"] == builds[0][0]
+    assert mapping["unchanged_sources"] == {
+        i["service"]: i["source"]
+        for i in json.loads(manifest)["images"]
+        if i["service"] != "ai-gateway"
+    }
+    monkeypatch.setenv("GATEWAY_ONLY", "unexpected")
+    with pytest.raises(ValueError, match="交付范围"):
+        ci.main()
+
+
 def test_accepted_resident_pair_is_bound_to_exact_web_gateway_and_overlay():
     from tools import smartscan_offline_images as offline
 
