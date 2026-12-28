@@ -1,5 +1,22 @@
 # 公司 AI 受控 UAT 联调
 
+## D-146 页码网关增量
+
+[PR #165](https://github.com/j4meshub/SmartScan/pull/165) 合并提交 `61f8e1f4c79160b38d6a38349248f4c626719218` 经[镜像发布](https://github.com/j4meshub/SmartScan/actions/runs/49704641029)和[网关单独交付](https://github.com/j4meshub/SmartScan/actions/runs/49705833659)核验。负责人接受的网关配合下节 D-144 的 Web 使用。五个非网关来源、基础发布清单和 Web 归档记录保持不变。
+
+| 对象 | SHA-256 |
+|---|---|
+| `ghcr.io/j4meshub/smartscan-ai-gateway` | `afd3b5e514e2de924747d96550e7c676a7336d533ba8a8655898c037705004bb` |
+| Linux amd64 平台清单 | `a0132ac05a2d0ee4bc47d9f271c2076fce0d7151354828baee0bcdefc3c92c0d` |
+| Config | `afcfb77272dc25927662cc54acb8e968e528e332d54aec9c9e87b65ced5ba9d3` |
+| `smartscan-ai-gateway-afd3b5e514e2-linux-amd64.docker.tar`，100966400 字节 | `e2ce1ba180d76685645d98e40fafc0fd0a1281a4a88c49d8ca683f5fb7199aa1` |
+| [公司网关映射](../deploy/releases/company-ai-page-number-map.json) | `f4c4137ec1dd7c377d778fcb214758c46032791277f278337d1b2ecf11dea9f4` |
+| `company-ai-resident.yml` | `d1c8e9ca5c5e6e21a72092994d85b0ab00550723b73b202009a864d20400670b` |
+
+1. 暂停提交，确认无排队、退避或在途任务。校验来源、平台、配置、全部 13 层与解压摘要，按新标签离线导入。部署目录单独保留新旧叠加文件，不修改基础发布和密钥。
+2. 基础 Compose 加新叠加文件，使用原项目名和环境文件。先执行 `--profile ai config --quiet`，再执行 `--profile ai up -d --no-deps --pull never --force-recreate --wait --wait-timeout 120 ai-gateway`。核对新标签、服务健康、能力、限额与另七个容器身份。失败保留现场，回退时确认队列空闲后使用旧叠加文件和相同的单服务命令。
+3. 用户重新主动提交合成跨页图，逐页核对常驻领取、四步成功与左右页码 12、13。只留脱敏匹配结果，不记录模型原文。网关上线、模型成功和 H5 显示分别验收。
+
 ## AI-UAT-003A 已接受的同源制品
 
 [PR #160](https://github.com/j4meshub/SmartScan/pull/160) 合并提交 `cb3451e1b4338b26524bc7a5f097c417232735d0` 的[镜像供应链](https://github.com/j4meshub/SmartScan/actions/runs/49494771087)和[离线候选核验](https://github.com/j4meshub/SmartScan/actions/runs/49496256440)通过。D-144 仅接受下列制品用于受控 UAT。后续提交生成的制品不得自动替换。接受、现场激活和真实推理成功分别记录。
