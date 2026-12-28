@@ -166,6 +166,37 @@ def test_accepted_resident_pair_is_bound_to_exact_web_gateway_and_overlay():
     )
 
 
+def test_page_number_gateway_keeps_the_resident_web_and_only_changes_gateway_tag():
+    releases = smartscan_offline_images.ROOT / "deploy/releases"
+    previous = json.loads((releases / "company-ai-resident-map.json").read_bytes())
+    raw = (releases / "company-ai-page-number-map.json").read_bytes()
+    assert (
+        hashlib.sha256(raw).hexdigest()
+        == "f4c4137ec1dd7c377d778fcb214758c46032791277f278337d1b2ecf11dea9f4"
+    )
+    current = json.loads(raw)
+    gateway = current["gateway"]
+    assert current == {**previous, "gateway": gateway}
+    assert gateway["revision"] == "61f8e1f4c79160b38d6a38349248f4c626719218"
+    assert gateway["source"] == (
+        "ghcr.io/j4meshub/smartscan-ai-gateway@sha256:"
+        "afd3b5e514e2de924747d96550e7c676a7336d533ba8a8655898c037705004bb"
+    )
+    assert gateway["archive_size"] == 100966400
+    assert (
+        gateway["archive_sha256"]
+        == "e2ce1ba180d76685645d98e40fafc0fd0a1281a4a88c49d8ca683f5fb7199aa1"
+    )
+    assert len(gateway["layers"]) == 13
+    overlay = ci_company_ai_candidate.resident_overlay(gateway)
+    prior = ci_company_ai_candidate.resident_overlay(previous["gateway"])
+    assert overlay == prior.replace(previous["gateway"]["local_tag"], gateway["local_tag"])
+    assert (
+        hashlib.sha256(overlay.encode()).hexdigest()
+        == "d1c8e9ca5c5e6e21a72092994d85b0ab00550723b73b202009a864d20400670b"
+    )
+
+
 def test_accepted_trial_matches_pinned_base_and_profile():
     root = Path(__file__).resolve().parents[1]
     raw = (root / "deploy/releases/company-ai-trial-map.json").read_bytes()

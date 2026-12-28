@@ -82,7 +82,7 @@ def test_images_use_audited_security_update_strategy() -> None:
     assert "apk upgrade --no-cache" not in nginx_dockerfile
     assert "LIBXML2_VERSION=2.13.9-r5" in nginx_dockerfile
     assert "OPENSSL_RUNTIME_VERSION=3.5.10-r0" in nginx_dockerfile
-    assert "BUSYBOX_VERSION=1.37.0-r32" in nginx_dockerfile
+    assert "BUSYBOX_VERSION=1.37.0-r35" in nginx_dockerfile
     assert "libxml2=${LIBXML2_VERSION}" in nginx_dockerfile
     assert "libcrypto3=${OPENSSL_RUNTIME_VERSION}" in nginx_dockerfile
     assert "libssl3=${OPENSSL_RUNTIME_VERSION}" in nginx_dockerfile
